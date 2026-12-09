@@ -1,0 +1,36 @@
+# Local environments, credentials and database files
+.conda/
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+node_modules/
+
+# Authoring scratch and local generated packages
+.document-work/
+.matrix-work/
+.outline-work/
+.package-work/
+.openai/
+~$*
+*.zip
+*.tar.gz
+
+# Project documents stay local
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.pdf
+*.md
+*.mmd
+outputs/
+.qa/
