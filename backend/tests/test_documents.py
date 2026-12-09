@@ -133,4 +133,19 @@ async def test_storage_path_traversal_is_rejected(client):
 @pytest.mark.asyncio
 async def test_demo_is_served(client):
     response = await client.get('/demo')
-    assert response.status_code == 200 and 'text/html' in response.headers['content-type']
+    assert response.status_code == 303 and response.headers['location'] == '/home'
+
+
+@pytest.mark.asyncio
+async def test_separate_login_and_home_shells(client):
+    response = await client.get('/')
+    assert response.status_code == 303 and response.headers['location'] == '/home'
+    login = await client.get('/login')
+    home = await client.get('/home')
+    assert login.status_code == home.status_code == 200
+    assert 'id="auth-form"' in login.text and 'id="upload"' not in login.text
+    assert 'id="auth-form"' not in home.text and 'id="app" hidden' in home.text
+    assert login.headers['cache-control'] == home.headers['cache-control'] == 'no-store'
+    # HTML shells contain no personal data. Data endpoints still require server authentication.
+    assert (await client.get('/api/v1/documents')).status_code == 401
+    assert (await client.get('/assets/auth.js')).status_code == 200

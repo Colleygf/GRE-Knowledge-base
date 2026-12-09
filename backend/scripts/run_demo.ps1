@@ -7,7 +7,8 @@ if (-not (Test-Path -LiteralPath $pythonPath)) {
     throw 'Project Python environment missing. Install backend dependencies first.'
 }
 & (Join-Path $PSScriptRoot 'start_pg.ps1')
-Write-Host "Demo: http://127.0.0.1:$Port/demo"
+Write-Host "Login: http://127.0.0.1:$Port/login"
+Write-Host "Home:  http://127.0.0.1:$Port/home"
 Write-Host "API:  http://127.0.0.1:$Port/docs"
 Push-Location $backendPath
 try {

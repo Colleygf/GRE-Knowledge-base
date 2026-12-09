@@ -36,3 +36,4 @@ outputs/
 .qa/
 .data/
 pytest-of-*/
+/演示导入资料/

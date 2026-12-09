@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>学习主页 · 知因 GRE 学习助手</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="module" src="/assets/home.js"></script>
+</head>
+<body>
+  <div id="loading" class="message" role="status" style="margin:30px">正在验证登录状态…</div>
+  <div id="app" hidden>
+    <aside class="sidebar">
+      <a href="/home" class="brand"><span class="brand-mark" aria-hidden="true">知</span><div><strong>知因</strong><small>GRE LEARNING STUDIO</small></div></a>
+      <small class="eyebrow" style="margin-bottom:15px">我的学习空间</small>
+      <nav aria-label="主导航"><a href="#overview" data-view="overview" class="active">学习概览</a><a href="#knowledge" data-view="knowledge">我的知识库</a></nav>
+      <footer>让理解慢慢生根。<br>知因 · GRE 学习助手</footer>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><div><small>我的学习空间 / </small><strong id="breadcrumb">学习概览</strong></div><div class="topbar-right"><span id="avatar" class="avatar" aria-hidden="true"></span><span id="who"></span><button id="logout" class="secondary">退出登录</button></div></header>
+      <main>
+        <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+        <section id="overview-view">
+          <div class="page-heading"><div><h1 id="greeting">欢迎回来</h1><p>把零散的笔记，整理成随时可以回到的依据。</p></div><span class="badge" id="today"></span></div>
+          <div class="hero"><span class="eyebrow">A SMALL STEP EVERY DAY</span><h2>从一份资料开始，<br>建立自己的 GRE 知识库。</h2><p>导入你的学习笔记，检索相关原文，保留每一次修订。每一条知识，都有来处。</p><a class="button" href="#knowledge">进入我的知识库 →</a></div>
+          <div class="metrics"><div class="metric"><small>当前已加载资料</small><strong id="document-count">—</strong><small>来自你的个人知识库</small></div><div class="metric"><small>每日任务上限</small><strong id="daily-limit">—</strong><small>来自你的学习档案</small></div><div class="metric"><small>学习计划状态</small><strong id="plan-status">—</strong><small>来自你的账户设置</small></div></div>
+          <div class="grid-two"><section class="panel"><h2>最近导入的资料</h2><div id="recent"></div></section><section class="panel"><h2>可以这样开始</h2><p><b>01　导入笔记</b><br><span class="muted">选择UTF-8的TXT资料，填写标题与来源。</span></p><p><b>02　找回依据</b><br><span class="muted">用 although、近义词、双空 等关键词定位原文。</span></p><p><b>03　整理与修订</b><br><span class="muted">修改正文会创建新版本，检索使用最新成功版本。</span></p></section></div>
+        </section>
+        <section id="knowledge-view" hidden>
+          <div class="page-heading"><div><h1>我的知识库</h1><p>保留知识的来处，也保留自己的思考。</p></div><a class="button secondary" href="#overview">返回概览</a></div>
+          <div class="grid-two">
+            <section class="panel"><h2>添加学习资料</h2><form id="upload"><label for="title">资料标题</label><input id="title" required maxlength="200" placeholder="例如：GRE转折与让步笔记"><label for="source">来源说明</label><input id="source" required maxlength="2000" placeholder="例如：项目组自编演示资料"><label for="file">选择TXT文件</label><input id="file" type="file" accept=".txt,text/plain" required><div class="actions"><button type="submit">上传资料</button></div></form><p class="muted" style="font-size:12px;margin:16px 0 0">支持UTF-8 TXT，最多20MB、200000字符。</p></section>
+            <section class="panel"><div class="panel-heading"><h2>我的资料</h2><button id="refresh" class="secondary">刷新</button></div><div id="list"></div><button id="load-more" class="secondary" hidden>加载更多</button></section>
+            <section class="panel wide-panel"><h2>检索原文依据</h2><form id="search" class="search-row"><input id="query" required maxlength="200" aria-label="检索关键词" placeholder="输入资料中的关键词，例如 although"><button type="submit">检索</button></form><div id="results"></div></section>
+            <section class="panel wide-panel"><h2>资料详情与修订</h2><div id="detail" class="empty">从资料列表或检索结果选择一份资料。</div><form id="edit" hidden><label for="edit-title">标题</label><input id="edit-title" required maxlength="200"><label for="edit-source">来源</label><input id="edit-source" required maxlength="2000"><label for="edit-content">正文</label><textarea id="edit-content" required maxlength="200000"></textarea><small>保存正文会创建新版本，不覆盖历史版本。</small><div class="actions"><button type="submit">保存新版本</button><button type="button" id="download" class="secondary">下载当前原文</button><button type="button" id="delete" class="danger">删除资料</button></div></form></section>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
