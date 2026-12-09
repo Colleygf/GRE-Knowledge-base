@@ -1,10 +1,11 @@
 import logging
 import uuid
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app import models  # noqa: F401  注册 ORM 表
@@ -89,12 +90,17 @@ def create_app() -> FastAPI:
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)
 
+    @app.get('/demo', include_in_schema=False)
+    async def demo():
+        return FileResponse(Path(__file__).parent / 'static' / 'demo.html')
+
     @app.get("/", include_in_schema=False)
     async def root() -> dict:
         return {
             "name": settings.app_name,
             "version": "0.1.0",
             "docs": "/docs",
+            "demo": "/demo",
             "api": settings.api_v1_prefix,
         }
 

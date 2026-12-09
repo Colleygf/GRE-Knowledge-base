@@ -5,6 +5,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401
 from app.core import throttle as throttle_module
+from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
@@ -24,7 +25,8 @@ async def test_engine():
 
 
 @pytest.fixture
-async def client(test_engine):
+async def client(test_engine, tmp_path, monkeypatch):
+    monkeypatch.setattr(get_settings(), 'storage_dir', str(tmp_path / 'documents'))
     session_factory = async_sessionmaker(test_engine, expire_on_commit=False)
 
     async def override_get_db():

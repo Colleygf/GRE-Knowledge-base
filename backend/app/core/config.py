@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     display_name_max_length: int = 20
     daily_limit_min: int = 1
     daily_limit_max: int = 100
+    storage_dir: str = '.data/documents'
+    upload_max_bytes: int = 20 * 1024 * 1024
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 

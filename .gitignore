@@ -34,3 +34,5 @@ node_modules/
 *.mmd
 outputs/
 .qa/
+.data/
+pytest-of-*/
