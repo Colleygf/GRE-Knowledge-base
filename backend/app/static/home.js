@@ -1,4 +1,5 @@
 import { api, clearSession, jsonOptions, requireUser, readSession } from './auth.js';
+import { initializePractice, enterPracticeView } from './practice.js';
 
 const $ = id => document.getElementById(id);
 let selected = null;
@@ -31,17 +32,18 @@ function action(fn) {
 }
 
 function showView() {
-  const knowledge = location.hash === '#knowledge';
-  $('overview-view').hidden = knowledge;
-  $('knowledge-view').hidden = !knowledge;
-  $('breadcrumb').textContent = knowledge ? '我的知识库' : '学习概览';
-  document.title = `${knowledge ? '我的知识库' : '学习主页'} · 知因 GRE 学习助手`;
+  const names = { overview: '学习概览', knowledge: '我的知识库', practice: '专项练习', history: '作答记录' };
+  const view = Object.hasOwn(names, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  for (const name of Object.keys(names)) $(name + '-view').hidden = name !== view;
+  $('breadcrumb').textContent = names[view];
+  document.title = `${names[view]} · 知因 GRE 学习助手`;
   document.querySelectorAll('[data-view]').forEach(link => {
-    const active = link.dataset.view === (knowledge ? 'knowledge' : 'overview');
+    const active = link.dataset.view === view;
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  enterPracticeView(view);
 }
 
 function renderDocuments() {
@@ -169,6 +171,7 @@ $('download').onclick = action(async () => {
 });
 
 window.addEventListener('hashchange', showView);
+initializePractice(message);
 window.addEventListener('pageshow', event => {
   // Re-check a page restored from the browser back/forward cache.
   if (event.persisted) location.reload();

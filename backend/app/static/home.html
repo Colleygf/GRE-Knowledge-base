@@ -13,7 +13,7 @@
     <aside class="sidebar">
       <a href="/home" class="brand"><span class="brand-mark" aria-hidden="true">知</span><div><strong>知因</strong><small>GRE LEARNING STUDIO</small></div></a>
       <small class="eyebrow" style="margin-bottom:15px">我的学习空间</small>
-      <nav aria-label="主导航"><a href="#overview" data-view="overview" class="active">学习概览</a><a href="#knowledge" data-view="knowledge">我的知识库</a></nav>
+      <nav aria-label="主导航"><a href="#overview" data-view="overview" class="active">学习概览</a><a href="#practice" data-view="practice">专项练习</a><a href="#history" data-view="history">作答记录</a><a href="#knowledge" data-view="knowledge">我的知识库</a></nav>
       <footer>让理解慢慢生根。<br>知因 · GRE 学习助手</footer>
     </aside>
     <div class="workspace">
@@ -34,6 +34,23 @@
             <section class="panel wide-panel"><h2>检索原文依据</h2><form id="search" class="search-row"><input id="query" required maxlength="200" aria-label="检索关键词" placeholder="输入资料中的关键词，例如 although"><button type="submit">检索</button></form><div id="results"></div></section>
             <section class="panel wide-panel"><h2>资料详情与修订</h2><div id="detail" class="empty">从资料列表或检索结果选择一份资料。</div><form id="edit" hidden><label for="edit-title">标题</label><input id="edit-title" required maxlength="200"><label for="edit-source">来源</label><input id="edit-source" required maxlength="2000"><label for="edit-content">正文</label><textarea id="edit-content" required maxlength="200000"></textarea><small>保存正文会创建新版本，不覆盖历史版本。</small><div class="actions"><button type="submit">保存新版本</button><button type="button" id="download" class="secondary">下载当前原文</button><button type="button" id="delete" class="danger">删除资料</button></div></form></section>
           </div>
+        </section>
+        <section id="practice-view" hidden>
+          <div class="page-heading"><div><h1>专项练习</h1><p>记录你的判断，再回到句子中核对依据。</p></div><a href="#history" class="button secondary">查看作答记录</a></div>
+          <div class="practice-layout">
+            <section class="panel"><h2>选择题目</h2><label for="question-type">题型</label><select id="question-type"><option value="">全部题型</option><option value="TC">TC 文本填空</option><option value="SE">SE 句子等价</option></select><label class="check-label"><input type="checkbox" id="only-bookmarks">只看我的收藏</label><div id="question-list" class="question-list"></div><button id="more-questions" class="secondary" hidden>加载更多题目</button></section>
+            <section class="panel"><div id="question-empty" class="empty">从左侧选择一道题，开始练习。</div><div id="question-workspace" hidden>
+              <div class="panel-heading"><span id="question-badge" class="badge"></span><button id="bookmark-current" class="secondary" type="button">收藏题目</button></div>
+              <h2 id="question-title"></h2><p id="question-stem" class="english-stem" lang="en"></p><p id="selection-hint" class="muted"></p>
+              <form id="answer-form"><div id="answer-options"></div><label for="attempt-reasoning">我的作答理由（可选）</label><textarea id="attempt-reasoning" maxlength="4000" placeholder="例如：Although提示反差，主句对情节的评价是负面的。"></textarea><label for="attempt-confidence">信心程度</label><select id="attempt-confidence"><option value="high">有把握</option><option value="medium" selected>有点犹豫</option><option value="low">不确定</option></select><div class="actions"><button id="submit-attempt" type="submit">提交并查看解析</button></div></form>
+              <div id="practice-result" aria-live="polite"></div><div class="actions"><button id="restart-question" class="secondary" type="button">重新开始本题</button></div>
+            </div></section>
+          </div>
+        </section>
+        <section id="history-view" hidden>
+          <div class="page-heading"><div><h1>作答记录</h1><p>保留当时的选择和思路，每一次练习都单独记录。</p></div><a href="#practice" class="button secondary">去练习</a></div>
+          <section class="panel"><div class="panel-heading"><label class="check-label"><input type="checkbox" id="only-incorrect">只看答错记录</label><button id="refresh-history" class="secondary">刷新记录</button></div><div id="attempt-list"></div><button id="more-attempts" class="secondary" hidden>加载更多记录</button></section>
+          <section class="panel"><h2>作答详情</h2><div id="history-detail" class="empty">选择一条记录，查看当时的答案、理由和解析。</div></section>
         </section>
       </main>
     </div>

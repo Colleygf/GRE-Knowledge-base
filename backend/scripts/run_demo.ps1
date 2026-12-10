@@ -1,4 +1,4 @@
-param([int]$Port = 8000)
+param([int]$Port = 8000, [switch]$SeedPractice)
 $ErrorActionPreference = 'Stop'
 $backendPath = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $projectPath = (Resolve-Path (Join-Path $backendPath '..')).Path
@@ -12,6 +12,10 @@ Write-Host "Home:  http://127.0.0.1:$Port/home"
 Write-Host "API:  http://127.0.0.1:$Port/docs"
 Push-Location $backendPath
 try {
+    if ($SeedPractice) {
+        & $pythonPath scripts/seed_practice.py
+        if ($LASTEXITCODE -ne 0) { throw 'Practice demo import failed.' }
+    }
     & $pythonPath -m uvicorn app.main:app --host 127.0.0.1 --port $Port
     if ($LASTEXITCODE -ne 0) { throw 'API failed to start. Check whether the port is already in use.' }
 } finally {
