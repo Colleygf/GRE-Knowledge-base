@@ -32,6 +32,9 @@ node_modules/
 *.pdf
 *.md
 *.mmd
+# Explicitly published collaboration documents; other project documents stay local.
+!/COLLABORATION_PLAN.md
+!/AGENTS.md
 outputs/
 .qa/
 .data/
