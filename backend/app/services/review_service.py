@@ -1,0 +1,201 @@
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.core.errors import AppError
+from app.core.time import ensure_aware
+from app.models.error_analysis import ErrorAnalysis
+from app.models.practice import AttemptRecord, QuestionVersion
+from app.models.review import ReviewAllocation, ReviewPlan, ReviewResult, ReviewTask
+from app.models.user import UserProfile
+from app.repositories.practice_repo import PracticeRepository
+from app.services.grading_service import GradingService
+from app.services.practice_service import PracticeService
+from app.services.review_schedule import ReviewCandidate, business_date, due_candidates, first_due, next_review
+
+
+class ReviewService:
+    def __init__(self, db, now):
+        self.db = db
+        self.now = now
+        self.date = business_date(now)
+        self.questions = PracticeRepository(db)
+
+    async def lock_user(self, user_id):
+        return await self.db.scalar(select(UserProfile).where(
+            UserProfile.id == user_id).with_for_update().execution_options(populate_existing=True))
+
+    async def today_plan(self, user_id):
+        return await self.db.scalar(select(ReviewPlan).where(
+            ReviewPlan.user_id == user_id, ReviewPlan.plan_date == self.date))
+
+    async def allocated(self, plan):
+        if plan is None:
+            return []
+        rows = await self.db.execute(select(ReviewTask, ReviewResult).join(
+            ReviewAllocation, ReviewAllocation.task_id == ReviewTask.id
+        ).outerjoin(ReviewResult, ReviewResult.task_id == ReviewTask.id).where(
+            ReviewAllocation.plan_id == plan.id, ReviewAllocation.user_id == plan.user_id
+        ).order_by(ReviewTask.due_date, ReviewTask.id))
+        return list(rows)
+
+    @staticmethod
+    def serialize_result(result):
+        return {'task_id': result.task_id, 'attempt_id': result.attempt_id, 'success': result.success,
+                'completed_date': result.completed_date, 'next_due': result.next_due}
+
+    async def today(self, user):
+        plan = await self.today_plan(user.id)
+        rows = await self.allocated(plan)
+        versions = {}
+        if rows:
+            version_rows = await self.db.execute(self.questions.visible_versions().where(
+                QuestionVersion.id.in_([task.question_version_id for task, _ in rows])))
+            versions = {version.id: {
+                'title': question.title, 'type': version.type, 'stem': version.stem,
+                'options': version.options,
+            } for version, question in version_rows}
+        return {
+            'date': self.date, 'daily_limit': plan.daily_limit if plan else user.daily_limit,
+            'paused': user.paused, 'assigned_count': len(rows),
+            'completed_count': sum(result is not None and result.completed_date == self.date for _, result in rows),
+            'tasks': [{
+                'id': task.id, 'question_version_id': task.question_version_id,
+                'analysis_id': task.analysis_id, 'due_date': task.due_date, 'reason': task.reason,
+                'status': task.status, 'result': self.serialize_result(result) if result else None,
+                'question': versions.get(task.question_version_id) if task.status == 'pending' else None,
+            } for task, result in rows],
+        }
+
+    async def generate(self, user_id):
+        user = await self.lock_user(user_id)
+        plan = await self.today_plan(user_id)
+        if plan is None and not user.paused:
+            plan = ReviewPlan(user_id=user_id, plan_date=self.date, daily_limit=user.daily_limit)
+            self.db.add(plan)
+            await self.db.flush()
+            await self.fill_plan(plan)
+        await self.db.commit()
+        return await self.today(user)
+
+    async def fill_plan(self, plan):
+        user_id = plan.user_id
+        available = self.questions.visible_versions().with_only_columns(
+            QuestionVersion.id, maintain_column_froms=True)
+        rows = await self.db.execute(select(ReviewTask, QuestionVersion.question_id, ReviewResult).join(
+            QuestionVersion, QuestionVersion.id == ReviewTask.question_version_id
+        ).outerjoin(ReviewResult, ReviewResult.task_id == ReviewTask.id).where(
+            ReviewTask.user_id == user_id
+        ).order_by(ReviewResult.completed_date.desc(), ReviewResult.created_at.desc(), ReviewTask.id))
+        pending, latest = {}, {}
+        for task, question_id, result in rows:
+            if task.status == 'pending':
+                pending.setdefault(question_id, task)
+            if result is not None:
+                latest.setdefault(question_id, (task, result))
+        visible = set(await self.db.scalars(available))
+        candidates = [ReviewCandidate(question_id, task.due_date, True)
+                      for question_id, task in pending.items() if task.question_version_id in visible]
+
+        analyses = await self.db.execute(select(ErrorAnalysis, QuestionVersion).join(
+            AttemptRecord, AttemptRecord.id == ErrorAnalysis.attempt_id
+        ).join(QuestionVersion, QuestionVersion.id == AttemptRecord.question_version_id).where(
+            ErrorAnalysis.user_id == user_id, ErrorAnalysis.is_current,
+            ErrorAnalysis.status == 'confirmed', QuestionVersion.id.in_(available)
+        ).order_by(ErrorAnalysis.confirmed_at.desc(), ErrorAnalysis.id))
+        sources = {}
+        for analysis, version in analyses:
+            question_id = version.question_id
+            if question_id in pending or question_id in sources:
+                continue
+            sources[question_id] = (analysis, version)
+            previous = latest.get(question_id)
+            due = previous[1].next_due if previous else first_due(analysis.confirmed_at)
+            candidates.append(ReviewCandidate(question_id, due, False))
+
+        for candidate in due_candidates(candidates, self.date, plan.daily_limit, False):
+            task = pending.get(candidate.question_id)
+            if task is None:
+                analysis, version = sources[candidate.question_id]
+                previous = latest.get(candidate.question_id)
+                streak = previous[0].success_streak + 1 if previous and previous[1].success else 0
+                task = ReviewTask(
+                    user_id=user_id, plan_id=plan.id, question_version_id=version.id,
+                    analysis_id=analysis.id, due_date=candidate.due_date, success_streak=streak,
+                    reason='根据已确认的错因安排复习', created_at=self.now,
+                    dedup_key=f'{self.date}:question:{candidate.question_id}')
+                self.db.add(task)
+                await self.db.flush()
+            self.db.add(ReviewAllocation(user_id=user_id, plan_id=plan.id, task_id=task.id))
+
+    async def owned_task(self, user_id, task_id):
+        task = await self.db.scalar(select(ReviewTask).where(
+            ReviewTask.id == task_id, ReviewTask.user_id == user_id,
+            ReviewTask.question_version_id.is_not(None)).with_for_update())
+        if task is None:
+            raise AppError('REVIEW_TASK_NOT_FOUND', '复习任务不存在或无权访问', 404)
+        return task
+
+    async def executable_version(self, task):
+        plan = await self.today_plan(task.user_id)
+        allocation = await self.db.get(ReviewAllocation, (plan.id, task.id)) if plan else None
+        if allocation is None or task.status != 'pending':
+            raise AppError('VALIDATION_ERROR', '此任务当前不在今日待完成清单中', 422)
+        version = await self.db.scalar(self.questions.visible_versions().where(
+            QuestionVersion.id == task.question_version_id))
+        if version is None:
+            raise AppError('REVIEW_CONTENT_UNAVAILABLE', '复习题已下架或不可访问', 409)
+        return version
+
+    async def attempt(self, user_id, task_id, command):
+        await self.lock_user(user_id)
+        task = await self.owned_task(user_id, task_id)
+        version = await self.executable_version(task)
+        if version.id != command.question_version_id:
+            raise AppError('VALIDATION_ERROR', '作答题目版本与复习任务不一致', 422)
+        practice = PracticeService(self.db)
+        task_created_at = ensure_aware(task.created_at)
+        existing = await self.questions.by_key(user_id, command.submission_key)
+        if existing:
+            if ensure_aware(existing.created_at) < task_created_at:
+                raise AppError('VALIDATION_ERROR', '此作答早于复习任务', 422)
+            return await practice.replay(user_id, existing, command)
+        correct, selected = GradingService.grade(
+            version.type, version.options, version.answer_key, command.selected_answers)
+        attempt = AttemptRecord(
+            user_id=user_id, question_version_id=version.id, selected_answers=selected,
+            reasoning=command.reasoning, confidence=command.confidence, is_correct=correct,
+            elapsed_ms=command.elapsed_ms, submission_key=command.submission_key, created_at=self.now)
+        self.db.add(attempt)
+        try:
+            await self.db.commit()
+        except IntegrityError:
+            await self.db.rollback()
+            existing = await self.questions.by_key(user_id, command.submission_key)
+            if existing is None:
+                raise
+            if ensure_aware(existing.created_at) < task_created_at:
+                raise AppError('VALIDATION_ERROR', '此作答早于复习任务', 422)
+            return await practice.replay(user_id, existing, command)
+        return await practice.result(user_id, attempt.id)
+
+    async def complete(self, user_id, task_id, attempt_id):
+        await self.lock_user(user_id)
+        task = await self.owned_task(user_id, task_id)
+        original = await self.db.scalar(select(ReviewResult).where(ReviewResult.task_id == task.id))
+        if original:
+            return self.serialize_result(original)
+        await self.executable_version(task)
+        attempt = await self.db.scalar(select(AttemptRecord).where(
+            AttemptRecord.id == attempt_id, AttemptRecord.user_id == user_id,
+            AttemptRecord.question_version_id == task.question_version_id,
+            AttemptRecord.created_at >= task.created_at))
+        used = await self.db.scalar(select(ReviewResult.id).where(ReviewResult.attempt_id == attempt_id))
+        if attempt is None or used is not None:
+            raise AppError('VALIDATION_ERROR', '请选择该复习任务的新作答', 422)
+        _, next_due = next_review(self.date, task.success_streak, attempt.is_correct)
+        result = ReviewResult(user_id=user_id, task_id=task.id, attempt_id=attempt.id,
+                              success=attempt.is_correct, completed_date=self.date, next_due=next_due)
+        self.db.add(result)
+        task.status = 'completed'
+        await self.db.commit()
+        return self.serialize_result(result)

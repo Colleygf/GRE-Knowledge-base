@@ -28,7 +28,9 @@ export async function api(path, options = {}, { redirectOnUnauthorized = true } 
       clearSession();
       location.replace('/login?expired=1');
     }
-    throw new Error(error.message || '请求失败，请稍后重试');
+    throw Object.assign(new Error(error.message || '请求失败，请稍后重试'), {
+      status: response.status,
+    });
   }
   return response.status === 204 ? null : (await response.json()).data;
 }

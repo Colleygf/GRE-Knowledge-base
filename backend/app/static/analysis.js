@@ -1,0 +1,110 @@
+import { api, jsonOptions } from './auth.js';
+
+function append(parent, tag, content = '') {
+  const element = document.createElement(tag);
+  element.textContent = content;
+  parent.append(element);
+  return element;
+}
+
+export function mountAnalysis(parent, attemptId) {
+  const path = `/attempts/${attemptId}/analyses`;
+  const panel = append(parent, 'details');
+  append(panel, 'summary', '确认错因与查看修订');
+  const status = append(panel, 'p');
+  status.setAttribute('role', 'status');
+  const body = append(panel, 'div');
+  const refresh = append(panel, 'button', '重新加载');
+  refresh.type = 'button';
+  refresh.className = 'secondary';
+  refresh.hidden = true;
+  let loaded = false;
+
+  async function load() {
+    refresh.hidden = true;
+    body.replaceChildren();
+    status.textContent = '正在加载错因…';
+    try {
+      const [tags, data] = await Promise.all([api('/error-tags'), api(path)]);
+      render(tags, data);
+      status.textContent = '';
+    } catch (error) {
+      status.textContent = error.message;
+      refresh.hidden = false;
+    }
+  }
+
+  function render(tags, data) {
+    const names = new Map(tags.map(tag => [tag.code, tag.name]));
+    const form = append(body, 'form');
+    const primary = append(append(form, 'label', '主要错因'), 'select');
+    primary.required = true;
+    const placeholder = append(primary, 'option', '请选择');
+    placeholder.value = '';
+    for (const tag of tags) append(primary, 'option', tag.name).value = tag.code;
+    primary.value = names.has(data.current?.primary_tag_code) ? data.current.primary_tag_code : '';
+    const secondary = ['次要错因一（可选）', '次要错因二（可选）'].map((title, index) => {
+      const select = append(append(form, 'label', title), 'select');
+      append(select, 'option', '不选择').value = '';
+      for (const tag of tags) append(select, 'option', tag.name).value = tag.code;
+      const code = data.current?.secondary_tag_codes[index];
+      select.value = names.has(code) ? code : '';
+      return select;
+    });
+    const comment = append(append(form, 'label', '说明（可选）'), 'textarea');
+    comment.rows = 3;
+    comment.style.minHeight = '5rem';
+    comment.value = data.current?.comment || '';
+    const submit = append(form, 'button', data.current ? '保存修订' : '确认错因');
+    submit.disabled = tags.length === 0;
+    if (tags.length === 0) append(form, 'p', '暂无可选择的错因标签。');
+
+    append(body, 'h4', '修订历史');
+    if (!data.history.length) append(body, 'p', '暂无错因记录。');
+    const history = append(body, 'ul');
+    for (const version of data.history) {
+      const primaryName = names.get(version.primary_tag_code) || version.primary_tag_code || '无';
+      const secondaryNames = version.secondary_tag_codes.map(code => names.get(code) || code);
+      const details = [`第 ${version.version} 版${version.is_current ? '（当前）' : ''}`,
+        `主因 ${primaryName}`];
+      if (secondaryNames.length) details.push(`次因 ${secondaryNames.join('、')}`);
+      const item = append(history, 'li', details.join(' · '));
+      if (version.comment) append(item, 'p', version.comment);
+    }
+
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const codes = secondary.map(select => select.value).filter(Boolean);
+      if (new Set([primary.value, ...codes]).size !== 1 + codes.length) {
+        status.textContent = '主因和次因不能重复。';
+        return;
+      }
+      submit.disabled = true;
+      status.textContent = '正在保存…';
+      try {
+        const current = await api(path + '/manual', jsonOptions('POST', {
+          primary_tag_code: primary.value,
+          secondary_tag_codes: codes,
+          comment: comment.value.trim() || null,
+          expected_current_id: data.current?.id || null,
+        }));
+        body.replaceChildren();
+        render(tags, { current, history: [current, ...data.history.map(version =>
+          ({ ...version, is_current: false }))] });
+        status.textContent = '错因已保存。';
+      } catch (error) {
+        status.textContent = error.message;
+        refresh.hidden = error.status !== 409;
+        submit.disabled = error.status === 409;
+      }
+    };
+  }
+
+  refresh.onclick = load;
+  panel.ontoggle = () => {
+    if (panel.open && !loaded) {
+      loaded = true;
+      void load();
+    }
+  };
+}

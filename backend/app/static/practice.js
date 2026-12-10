@@ -1,4 +1,5 @@
 import { api, jsonOptions } from './auth.js';
+import { mountAnalysis } from './analysis.js';
 
 const $ = id => document.getElementById(id);
 const confidenceNames = { high: '有把握', medium: '有点犹豫', low: '不确定' };
@@ -142,6 +143,7 @@ function renderResult(target, result, showQuestion = true) {
   text(box, 'small', new Intl.DateTimeFormat('zh-CN', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai',
   }).format(new Date(result.created_at)));
+  if (!result.is_correct || result.confidence === 'low') mountAnalysis(box, result.id);
   target.append(box);
 }
 

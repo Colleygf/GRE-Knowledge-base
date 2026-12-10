@@ -63,19 +63,19 @@
 
 | ID / 优先级 | 负责人角色 | 依赖 | 交付与验收 | 状态 |
 | --- | --- | --- | --- | --- |
-| ENV-01 / P0 | A、E | 无 | 验证全新检出启动；明确Python/PostgreSQL依赖、配置和初始化步骤；补可公开的无密钥配置样例及最小CI；不能依赖个人绝对路径 | 待认领 |
-| CT-01 / P0 | A，B/C/D参与 | 无 | 将第5节契约细化成请求/响应示例；冻结错误码、时钟注入、复习逾期/每日额度及任务完成事务边界；确认负责公共接线的人 | 待认领 |
-| QA-01 / P0 | E | 无 | 记录当前44项基线及PostgreSQL冒烟；准备人工错因和日期边界验收数据；测试账户与真实用户数据隔离 | 待认领 |
-| ERR-01 / P0 | B | CT-01 | 映射error_tag/error_analysis/analysis_label；标签列表、手动确认、版本历史；锁定本人attempt生成版本，旧确认版撤销current后再插新current；复合归属校验 | 待认领 |
-| ERR-02 / P0 | B、E | ERR-01 | 并发版本号及当前确认版唯一；停用标签不能新选但历史可读；确认需恰一主因；陈旧页面409；本人/他人、无标签、重复标签及撤销候选边界测试 | 待认领 |
-| WEB-01 / P0 | D | CT-01，联调依赖ERR-01 | 作答详情增加“确认错因”，选择主/次标签、填写说明、查看修订历史；不展示虚构AI建议；空/加载/错误/冲突提示与手机布局可用 | 待认领 |
-| INT-01 / P0 | A、E | ERR-02、WEB-01 | 走通答错→确认→修改标签→历史留存；核对待确认与当前确认语义，不覆写当时理由；给出可重复演示步骤 | 待认领 |
-| REV-01 / P0 | C、E | CT-01 | 纯排程函数、Asia/Shanghai日期、成功/失败间隔、daily_limit、paused、逾期排序测试；不依赖AI，不改系统时间 | 待认领 |
-| REV-02 / P0 | C | INT-01、REV-01 | review_plan/task/result模型及今日任务、生成、作答、完成接口；首轮支持题目复习；同日生成去重，重复完成同结果，结果引用同一用户同一版本的新作答 | 待认领 |
-| WEB-02 / P0 | D | CT-01，联调依赖REV-02 | 今日复习页、到期原因、跳转题目、完成结果、下次日期；已完成不可重复计数；只有与服务端相同的允许任务才可操作 | 待认领 |
-| INT-02 / P0 | A、E | REV-02、WEB-02 | 固定日期下端到端：确认→到期→再作答→完成→下次日期；并发生成/完成、过期/暂停/上限和第二用户隔离检查；M2验收 | 待认领 |
-| STA-01 / P1 | B或C、E | INT-02 | 统计接口与固定数据核对：每用户每稳定question的最早attempt为首次；只统计current confirmed标签；明确完成率分母及日期快照 | 待认领 |
-| WEB-03 / P1 | D | STA-01 | 主页接真实统计、报告明细与样本量；无数据不显示虚构百分比，重复练习前后口径保持一致 | 待认领 |
+| ENV-01 / P0 | A、E | 无 | 验证全新检出启动；明确Python/PostgreSQL依赖、配置和初始化步骤；补可公开的无密钥配置样例及最小CI；不能依赖个人绝对路径 | 本地验收通过，待远程 CI 首跑 |
+| CT-01 / P0 | A，B/C/D参与 | 无 | 将第5节契约细化成请求/响应示例；冻结错误码、时钟注入、复习逾期/每日额度及任务完成事务边界；确认负责公共接线的人 | 已冻结，本轮由 Codex 负责公共接线 |
+| QA-01 / P0 | E | 无 | 记录当前44项基线及PostgreSQL冒烟；准备人工错因和日期边界验收数据；测试账户与真实用户数据隔离 | 已完成，见 §9.1 |
+| ERR-01 / P0 | B | CT-01 | 映射error_tag/error_analysis/analysis_label；标签列表、手动确认、版本历史；锁定本人attempt生成版本，旧确认版撤销current后再插新current；复合归属校验 | 通过，人工确认及版本历史 |
+| ERR-02 / P0 | B、E | ERR-01 | 并发版本号及当前确认版唯一；停用标签不能新选但历史可读；确认需恰一主因；陈旧页面409；本人/他人、无标签、重复标签及撤销候选边界测试 | 通过，PostgreSQL 并发与越权验证 |
+| WEB-01 / P0 | D | CT-01，联调依赖ERR-01 | 作答详情增加“确认错因”，选择主/次标签、填写说明、查看修订历史；不展示虚构AI建议；空/加载/错误/冲突提示与手机布局可用 | 通过，Edge 实测错因表单与冲突提示 |
+| INT-01 / P0 | A、E | ERR-02、WEB-01 | 走通答错→确认→修改标签→历史留存；核对待确认与当前确认语义，不覆写当时理由；给出可重复演示步骤 | 通过，错因修订端到端 |
+| REV-01 / P0 | C、E | CT-01 | 纯排程函数、Asia/Shanghai日期、成功/失败间隔、daily_limit、paused、逾期排序测试；不依赖AI，不改系统时间 | 通过，固定日期与间隔测试 |
+| REV-02 / P0 | C | INT-01、REV-01 | review_plan/task/result模型及今日任务、生成、作答、完成接口；首轮支持题目复习；同日生成去重，重复完成同结果，结果引用同一用户同一版本的新作答 | 通过，PostgreSQL 并发生成和完成 |
+| WEB-02 / P0 | D | CT-01，联调依赖REV-02 | 今日复习页、到期原因、跳转题目、完成结果、下次日期；已完成不可重复计数；只有与服务端相同的允许任务才可操作 | 通过，Edge 实测生成、作答与完成 |
+| INT-02 / P0 | A、E | REV-02、WEB-02 | 固定日期下端到端：确认→到期→再作答→完成→下次日期；并发生成/完成、过期/暂停/上限和第二用户隔离检查；M2验收 | 通过，隔离 PostgreSQL 端到端 |
+| STA-01 / P1 | B或C、E | INT-02 | 统计接口与固定数据核对：每用户每稳定question的最早attempt为首次；只统计current confirmed标签；明确完成率分母及日期快照 | 通过，固定样本核对统计口径 |
+| WEB-03 / P1 | D | STA-01 | 主页接真实统计、报告明细与样本量；无数据不显示虚构百分比，重复练习前后口径保持一致 | 通过，Edge 实测首页报告 |
 | DOC-01 / P1 | A、E | M1～M3 | 梳理本地需求矩阵实际状态、接口和字段差异；仓库计划更新为已验收；其他项目文档继续只在本地同步 | 待认领 |
 | KB-01 / P2 | 后续认领 | M2 | PDF/DOCX解析、持久化Worker、失败重试、页/段定位、成功版本切换；解析器不执行文档指令或访问任意网络 | 待认领 |
 | VOC-01 / P2 | 后续认领 | CT-01后独立规划 | 词条/多义项、辨析关系、收藏/掌握；明确词条修订时个人进度继承；再扩展词汇复习，不能用TXT笔记冒充词卡 | 待认领 |
@@ -84,7 +84,7 @@
 | OPS-01 / P2 | A、E | M3后 | 部署、健康检查、角色审核、配置、导出/账号删除、备份恢复重放；这些原范围不能因M2可演示就视为完成 | 待认领 |
 | UI-01 / P2 | 后续认领 | M2后单独决策 | 评估并执行概要设计中的Vue迁移；迁移前保持现有Web可演示，复用接口而不重写已验收后端 | 待认领 |
 
-## 5. 跨模块契约草案（CT-01完成前不得各自猜测）
+## 5. 跨模块契约（CT-01）
 
 本节是目标约定，不代表这些路由已存在。现有接口前缀仍为`/api/v1`，响应沿用`{code,message,data,request_id}`；user_id来自服务端身份依赖。
 
@@ -108,6 +108,8 @@
 ```
 
 返回至少包含id、attempt_id、version、status、is_current、primary_tag_code、secondary_tag_codes、comment、confirmed_at、source。source为`manual`，数据库的model_version/prompt_version按既有约定填`manual`；不需要为了人工标注新增数据库字段。
+
+提交成功返回 HTTP 201，`data` 为新确认版。读取历史返回 HTTP 200，`data` 包含 `current`（无当前版时为 null）和按版本倒序排列的 `history` 数组。无令牌沿用 `401 UNAUTHENTICATED`，作答不存在或归属其他用户统一返回 `404 ATTEMPT_NOT_FOUND`。标签不可选、重复、正确且信心非低或请求格式错误返回 `422 VALIDATION_ERROR`。当前版本冲突返回 `409 ANALYSIS_VERSION_CONFLICT`。
 
 业务规则：
 
@@ -139,6 +141,15 @@
 8. review_result.task_id唯一；重复完成返回原结果。并发完成不能重复计数，过期页面不能伪造另一条结果。
 9. 间隔表为[1,3,7,14,30]天。任务中的success_streak是本次前的连续成功数：成功后加1并取相应间隔，失败归零并取1天；到30天后保持30天。首个成功复习（原streak=0）后间隔3天。词汇/知识点的模糊/忘记如何映射，由后续扩展卡明确。
 
+复习接口采用以下分配、执行和统计约定：
+
+- 每次请求或事务起点读取一次可注入的带时区 UTC 时钟，再换算上海业务日期。`GET /review/today` 只读，只有生成接口创建当日分配。
+- 逾期任务优先占用当日额度，沿用原任务 ID。日上限按当日首次生成时的档案快照，档案修改从次日计划开始生效。需要持久记录**任务在哪天进入可执行清单**，以便跨日完成后仍能重建历史分母。复用任务之前需要确定该分配记录的增量迁移。
+- 例：12 月 12 日上限为 1，已有一条 11 日的逾期任务，同时有一条新到期候选。当天只分配那条逾期任务，重复生成返回相同分配。暂停时保留并允许完成已分配的任务，停止新增分配。
+- 生成与当日读取返回 HTTP 200，`data` 示例为 `{"date":"2026-12-12","daily_limit":1,"paused":false,"assigned_count":0,"completed_count":0,"tasks":[]}`。无计划时上限显示档案当前值，计数为零；有计划时上限使用快照。任务项包含 `id`、`question_version_id`、`analysis_id`、`due_date`、`reason`、`status`，以及完成后的结果和下次日期。作答接口沿用练习提交字段和判分响应，题目版本与任务不一致时返回 422。只有进入当天清单且尚未完成的任务可新作答；已完成任务允许安全重读原完成结果。
+- 完成接口请求示例为 `{"attempt_id":"00000000-0000-0000-0000-000000000001"}`。首次和重复完成均返回 200，`data` 至少包括 `task_id`、`attempt_id`、`success`、`next_due`。任务不存在或归属其他用户统一返回 `404 REVIEW_TASK_NOT_FOUND`，题目不可用返回 `409 REVIEW_CONTENT_UNAVAILABLE`，作答与任务不匹配返回 `422 VALIDATION_ERROR`。锁定任务后检查已有结果，尚无结果时才校验新作答，在同一事务中更新任务并写入结果。
+- 同一用户的生成事务锁定用户行，先读取当日计划，再决定是否分配，避免两次生成竞争额度。统计按分配日计数：每个任务在进入清单的每个业务日各贡献一个分母，仅在完成当天的分配贡献一个分子。逾期任务次日完成时，原分配日保持未完成，完成日记录一次完成。
+
 ### 5.3 报告
 
 目标`GET /stats/overview`：返回日期范围、首次答题样本数、首次正确率、当前确认错因分布、复习分配/完成数及各自口径。
@@ -146,7 +157,8 @@
 - “首次”按每用户每稳定question_id的最早attempt判定，题目更新版本不重置首次；相同时间用稳定ID打破并列。
 - 重复练习单独统计；不能把10道种子题数量当成用户练习数。
 - 错因统计仅使用当前confirmed分析；未确认候选不计入。
-- 分母为零返回null/暂无数据；完成率的分母按CT-01冻结的日计划/逾期规则计算，不以当前剩余pending反推历史分母。
+- 日期参数为 `start_date` 和 `end_date`，包含首尾两天，缺省取上海自然日最近 30 天。开始日在结束日之后返回 `422 VALIDATION_ERROR`。首次正确率先找每题最早作答，再按首次作答日期筛选。错因按作答日期筛选当前确认结果。复习完成率按分配日口径计算，分母为零时返回 null。
+- 空样本响应的 `data` 示例为 `{"start_date":"2026-12-12","end_date":"2026-12-12","first_attempt_count":0,"first_correct_count":0,"first_accuracy":null,"repeat_attempt_count":0,"error_tags":[],"review_assigned_count":0,"review_completed_count":0,"review_completion_rate":null}`。比率为 0 至 1，标签项包含 `code`、`name` 和 `count`，主因与次因分别返回计数 `primary_count` 和 `secondary_count`。
 
 ## 6. 新协作者启动与验证
 
@@ -166,15 +178,48 @@ cd backend
 
 ### 新机器
 
-ENV-01必须在干净检出中验证这些步骤，不得把已有机器成功当作新机器验收：
+从干净检出开始，安装 Python 3.12+、PostgreSQL 16 和 PostgreSQL 命令行工具。以下 PowerShell 命令从仓库根目录执行。若 `psql` 未加入 PATH，请用实际安装目录中的 `psql.exe`。
 
-1. 安装Python 3.12+及PostgreSQL 16，创建自己的虚拟环境。按`backend/pyproject.toml`安装依赖，优先验证`python -m pip install -e ./backend`。
-2. 在本机管理员账户下创建项目数据库/角色，安全设置密码；配置backend/.env中的DATABASE_URL，勿提交凭据。默认源码没有数据库密码。
-3. 仅对空的项目数据库执行`01_schema.sql`；已有数据库必须用增量迁移。数据库业务表位于gre schema。
-4. 在backend目录执行`python scripts/seed_practice.py`、`python -m pytest`和`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`。
-5. 不需要复制别人的.conda、pgdata或已上传资料。若安装/导入失败，ENV-01修复工程配置后同步本节。
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ./backend
+psql -h 127.0.0.1 -p 5432 -U postgres -d postgres
+```
+
+在管理员的 `psql` 会话中逐条执行以下命令。`\password` 会提示输入项目角色密码。
+
+```sql
+CREATE ROLE gre_app LOGIN;
+\password gre_app
+CREATE DATABASE gre OWNER gre_app ENCODING 'UTF8' TEMPLATE template0;
+\q
+```
+
+在 PowerShell 中，以数据库所有者初始化空库。已有数据库用增量迁移。
+
+```powershell
+$env:PGCLIENTENCODING = 'UTF8'
+psql -h 127.0.0.1 -p 5432 -U gre_app -d gre -v ON_ERROR_STOP=1 -f ./01_schema.sql
+psql -h 127.0.0.1 -p 5432 -U gre_app -d gre -v ON_ERROR_STOP=1 -f ./backend/migrations/002_review_allocations.sql
+Copy-Item ./backend/.env.example ./backend/.env
+```
+
+编辑 `backend/.env`，替换 `DATABASE_URL` 中的密码及实际连接参数。密码中的 URL 特殊字符需要百分号编码。CI 和本文示例使用 5432，旧版演示脚本使用 55433。
+
+```powershell
+cd backend
+..\.venv\Scripts\python.exe scripts/seed_practice.py
+..\.venv\Scripts\python.exe -m pytest
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+浏览器访问 `http://127.0.0.1:8000/login`，并检查 `http://127.0.0.1:8000/api/v1/ready` 返回 `database: up`。GitHub Actions 的 Backend 工作流在全新检出中安装依赖、初始化 PostgreSQL 16、导入演示题、运行测试并检查 HTTP 启动。
+
+ENV-01 本地验收使用 Windows 上的独立检出、新建 Python 3.13.5 虚拟环境和隔离的 PostgreSQL 16.16 空库。依赖安装和 SQL 初始化成功，导入 10 道演示题，`python -m pytest` 通过 44 项，HTTP 登录页返回 200，就绪接口返回 `database: up`。远程工作流的 Python 3.12 验证待首次运行。
 
 SQLite用于快速测试；涉及部分索引、锁、JSONB、并发、外键约束时必须有实际PostgreSQL证据。验证脚本只清理自己创建的记录，不清空项目数据库。
+
+已有数据库升级时，以库所有者先完成备份，再单独执行 `002_review_allocations.sql`。迁移保留既有任务 ID 并回填原始分配。若发现已有多条复习结果引用同一次作答，唯一索引会使整个迁移回滚，需按原始记录核对后再重试。如需在已有业务数据的库上撤回升级，使用升级前备份恢复到独立库，并按数据保留要求处理迁移后新增的分配记录。
 
 ## 7. 分支、提交与合并流程
 
@@ -223,3 +268,29 @@ M1：登录A → 做错一题并写理由 → 手动确认主/次错因 → 修�
 M2：在隔离测试数据中设置明确到期状态 → 生成今日计划 → 再次生成不重复 → 进入任务指定题目 → 再作答 → 重复完成不重复计数 → 展示下次日期。不得通过修改系统时间或真实用户历史来制造演示。
 
 M3：固定样本先手算首次正确率、错因分布与完成率，再与报告接口逐项对照。测试数量、页面数量、数据库表数均不能代替上述业务结果。
+
+### 9.1 QA-01 基线和后续验收输入
+
+在隔离检出和专用 PostgreSQL 16.16 数据库中执行，下列命令从 `backend` 运行。`python` 指向该检出的 Python 3.13.5 虚拟环境。数据库执行过 `01_schema.sql` 和 `python scripts/seed_practice.py`。
+
+| 命令 | 实测结果 |
+| --- | --- |
+| `python -m pytest --tb=short` | 44 项通过，1 条 SQLAlchemy `noload` 弃用警告 |
+| `python scripts/smoke_auth.py` | 注册 201，登录、读取及更新档案 200，退出 204，退出后的旧令牌返回 401 |
+| `python scripts/smoke_documents.py` | 上传、切段、搜索、版本切换、删除和撤销访问通过 |
+| `python scripts/smoke_practice.py` | 并发重试、TC/SE 判分、作答历史和收藏隔离、作答前隐藏答案通过 |
+
+测试库仅包含种子题和测试创建的账号及业务数据。下列输入留给后续模块验收：
+
+| 场景 | 固定输入 | 验收观察 |
+| --- | --- | --- |
+| 错因修订与越权 | 测试账号 A 在 TC01 提交错误选项 `[1]`，原理由为“忽略转折”；账号 B 独立登录。A 首次确认主因 E04、次因 E11，再以首版 ID 修订为主因 E11、次因 E04。 | 原理由和首版标签可读，只有第二版为当前确认。以首版 ID 再提交返回 409。B 查询或修改 A 的作答分析返回 404。 |
+| 确认跨上海午夜 | 对同一测试结构分别注入 UTC `2026-12-10T15:59:59Z` 与 `2026-12-10T16:00:00Z` 确认。 | 上海确认日分别为 12 月 10 日和 11 日，按确认日加一天分别于 11 日和 12 日首次到期。 |
+| 逾期与新增相遇 | 固定上海日期为 2026-12-12，日上限 1，准备一道 11 日到期的 pending 题和一道 12 日首次到期且未分配的题。 | 检查优先级、当日可执行数量以及同日重复生成。额度、暂停与历史统计的最终断言以 CT-01 为准。 |
+
+### 9.2 错因、复习和报告验收
+
+- `python -m pytest --tb=short` 最终通过 61 项，仍有一条既有 SQLAlchemy `noload` 弃用警告。
+- 在已导入演示题的隔离 PostgreSQL 16.16 数据库上运行 `python scripts/smoke_error_analysis.py`，并发首次确认及并发修订各得到一次 201、一次 409。旧确认版与已有候选状态保留。
+- 对另一空库执行初始化和增量迁移，设置 `GRE_REVIEW_TEST_DATABASE_URL` 后运行 `python -m pytest tests/test_review_flow.py --tb=short`。用服务端注入的业务时钟验证并发生成、跨日复用任务、暂停后完成、并发完成、原版本复习、下架限制和用户隔离。报告手算样本为首次正确率 0/1、重复作答 1 次、复习完成率 1/2。
+- Edge 连接实际后端走通错因表单保存、陈旧页面冲突、刷新后修订、生成复习计划、复做、完成和首页报告。错因页面在 390、1440、1920 像素下检查了横向溢出。复现流程从作答记录打开一条错题，保存主次标签后在另一窗口修改，再从原页面提交。复习联调使用隔离库和注入的未来日期，让该题到期后从「今日复习」生成计划。

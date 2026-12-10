@@ -1,5 +1,7 @@
 import { api, clearSession, jsonOptions, requireUser, readSession } from './auth.js';
 import { initializePractice, enterPracticeView } from './practice.js';
+import { loadReview } from './review.js';
+import { loadStats } from './stats.js';
 
 const $ = id => document.getElementById(id);
 let selected = null;
@@ -32,7 +34,8 @@ function action(fn) {
 }
 
 function showView() {
-  const names = { overview: '学习概览', knowledge: '我的知识库', practice: '专项练习', history: '作答记录' };
+  const names = { overview: '学习概览', knowledge: '我的知识库', practice: '专项练习',
+    history: '作答记录', review: '今日复习' };
   const view = Object.hasOwn(names, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
   for (const name of Object.keys(names)) $(name + '-view').hidden = name !== view;
   $('breadcrumb').textContent = names[view];
@@ -44,6 +47,8 @@ function showView() {
     else link.removeAttribute('aria-current');
   });
   enterPracticeView(view);
+  if (view === 'review') void loadReview();
+  if (view === 'overview') void loadStats();
 }
 
 function renderDocuments() {
@@ -171,6 +176,7 @@ $('download').onclick = action(async () => {
 });
 
 window.addEventListener('hashchange', showView);
+$('generate-review').onclick = () => loadReview(true);
 initializePractice(message);
 window.addEventListener('pageshow', event => {
   // Re-check a page restored from the browser back/forward cache.
