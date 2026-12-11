@@ -37,6 +37,9 @@ class ErrorAnalysisService:
             'primary_tag_code': next((code for code, primary in labels if primary), None),
             'secondary_tag_codes': sorted(code for code, primary in labels if not primary),
             'comment': version.comment,
+            'candidate_labels': version.candidate_labels,
+            'evidence_refs': version.evidence_refs,
+            'model_version': version.model_version, 'prompt_version': version.prompt_version,
             'confirmed_at': ensure_aware(version.confirmed_at) if version.confirmed_at else None,
             'source': 'manual' if version.model_version == 'manual' else 'ai',
         }

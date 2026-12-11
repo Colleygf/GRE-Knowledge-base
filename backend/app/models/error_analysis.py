@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.time import utcnow
 from app.db.base import Base
+from app.models.practice import json_type
 
 
 class ErrorTag(Base):
@@ -30,6 +31,8 @@ class ErrorAnalysis(Base):
     user_id: Mapped[UUID] = mapped_column()
     attempt_id: Mapped[UUID] = mapped_column()
     version: Mapped[int] = mapped_column()
+    candidate_labels: Mapped[list] = mapped_column(json_type, default=list, server_default='[]')
+    evidence_refs: Mapped[list] = mapped_column(json_type, default=list, server_default='[]')
     status: Mapped[str] = mapped_column(String(16))
     is_current: Mapped[bool] = mapped_column()
     model_version: Mapped[str] = mapped_column(Text)

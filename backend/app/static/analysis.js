@@ -1,4 +1,5 @@
 import { api, jsonOptions } from './auth.js';
+import { mountAIAnalysis } from './ai-analysis.js';
 
 function append(parent, tag, content = '') {
   const element = document.createElement(tag);
@@ -36,6 +37,7 @@ export function mountAnalysis(parent, attemptId) {
 
   function render(tags, data) {
     const names = new Map(tags.map(tag => [tag.code, tag.name]));
+    const ai = append(body, 'section');
     const form = append(body, 'form');
     const primary = append(append(form, 'label', '主要错因'), 'select');
     primary.required = true;
@@ -60,17 +62,39 @@ export function mountAnalysis(parent, attemptId) {
     if (tags.length === 0) append(form, 'p', '暂无可选择的错因标签。');
 
     append(body, 'h4', '修订历史');
-    if (!data.history.length) append(body, 'p', '暂无错因记录。');
+    const emptyHistory = append(body, 'p', '暂无错因记录。');
     const history = append(body, 'ul');
-    for (const version of data.history) {
-      const primaryName = names.get(version.primary_tag_code) || version.primary_tag_code || '无';
-      const secondaryNames = version.secondary_tag_codes.map(code => names.get(code) || code);
-      const details = [`第 ${version.version} 版${version.is_current ? '（当前）' : ''}`,
-        `主因 ${primaryName}`];
-      if (secondaryNames.length) details.push(`次因 ${secondaryNames.join('、')}`);
-      const item = append(history, 'li', details.join(' · '));
-      if (version.comment) append(item, 'p', version.comment);
+    function renderHistory() {
+      history.replaceChildren();
+      emptyHistory.hidden = data.history.length > 0;
+      for (const version of data.history) {
+        const primaryCode = version.primary_tag_code || version.candidate_labels?.[0];
+        const secondaryCodes = version.status === 'pending'
+          ? (version.candidate_labels || []).slice(1) : version.secondary_tag_codes;
+        const primaryName = names.get(primaryCode) || primaryCode || '无';
+        const secondaryNames = secondaryCodes.map(code => names.get(code) || code);
+        const state = version.status === 'pending' ? 'AI候选，未确认'
+          : version.status === 'rejected' ? '已拒绝' : version.is_current ? '当前确认' : '历史确认';
+        const details = [`第 ${version.version} 版（${state}）`, `主因 ${primaryName}`];
+        if (secondaryNames.length) details.push(`次因 ${secondaryNames.join('、')}`);
+        const item = append(history, 'li', details.join(' · '));
+        if (version.comment) append(item, 'p', version.comment);
+      }
     }
+    renderHistory();
+    mountAIAnalysis(ai, { path, tags, data,
+      onUse: candidate => {
+        primary.value = candidate.candidate_labels[0];
+        secondary.forEach((select, index) => { select.value = candidate.candidate_labels[index + 1] || ''; });
+        comment.value = candidate.comment || '';
+        primary.focus();
+      },
+      onStored: candidate => {
+        if (!data.history.some(version => version.id === candidate.id)) data.history.unshift(candidate);
+        renderHistory();
+      },
+      onConflict: () => { refresh.hidden = false; submit.disabled = true; },
+    });
 
     form.onsubmit = async event => {
       event.preventDefault();

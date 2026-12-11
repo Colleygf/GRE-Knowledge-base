@@ -6,6 +6,7 @@ from app.api.v1 import error_analysis
 from app.api.v1 import practice
 from app.api.v1 import review
 from app.api.v1 import stats
+from app.api.v1 import ai_analysis
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -16,3 +17,4 @@ api_router.include_router(practice.router)
 api_router.include_router(error_analysis.router)
 api_router.include_router(review.router)
 api_router.include_router(stats.router)
+api_router.include_router(ai_analysis.router)

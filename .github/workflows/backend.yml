@@ -47,6 +47,12 @@ jobs:
           createdb -h 127.0.0.1 -U gre_app gre_review_test
           psql -h 127.0.0.1 -U gre_app -d gre_review_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql
           GRE_REVIEW_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_review_test python -m pytest tests/test_review_flow.py
+      - name: Verify AI candidate concurrency in an empty database
+        working-directory: backend
+        run: |
+          createdb -h 127.0.0.1 -U gre_app gre_ai_test
+          psql -h 127.0.0.1 -U gre_app -d gre_ai_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql
+          GRE_AI_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_ai_test python -m pytest tests/test_ai_postgres.py
       - name: Verify HTTP startup and database readiness
         working-directory: backend
         run: |
