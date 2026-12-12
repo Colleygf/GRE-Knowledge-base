@@ -13,7 +13,7 @@
     <aside class="sidebar">
       <a href="/home" class="brand"><span class="brand-mark" aria-hidden="true">知</span><div><strong>知因</strong><small>GRE LEARNING STUDIO</small></div></a>
       <small class="eyebrow" style="margin-bottom:15px">我的学习空间</small>
-      <nav aria-label="主导航"><a href="#overview" data-view="overview" class="active">学习概览</a><a href="#practice" data-view="practice">专项练习</a><a href="#history" data-view="history">作答记录</a><a href="#review" data-view="review">今日复习</a><a href="#knowledge" data-view="knowledge">我的知识库</a></nav>
+      <nav aria-label="主导航"><a href="#overview" data-view="overview" class="active">学习概览</a><a href="#practice" data-view="practice">专项练习</a><a href="#history" data-view="history">作答记录</a><a href="#review" data-view="review">今日复习</a><a href="#knowledge" data-view="knowledge">我的知识库</a><a href="#qa" data-view="qa">知识问答</a></nav>
       <footer>让理解慢慢生根。<br>知因 · GRE 学习助手</footer>
     </aside>
     <div class="workspace">
@@ -51,6 +51,14 @@
           <div class="page-heading"><div><h1>作答记录</h1><p>保留当时的选择和思路，每一次练习都单独记录。</p></div><a href="#practice" class="button secondary">去练习</a></div>
           <section class="panel"><div class="panel-heading"><label class="check-label"><input type="checkbox" id="only-incorrect">只看答错记录</label><button id="refresh-history" class="secondary">刷新记录</button></div><div id="attempt-list"></div><button id="more-attempts" class="secondary" hidden>加载更多记录</button></section>
           <section class="panel"><h2>作答详情</h2><div id="history-detail" class="empty">选择一条记录，查看当时的答案、理由和解析。</div></section>
+        </section>
+        <section id="qa-view" hidden>
+          <div class="page-heading"><div><h1>知识问答</h1><p>从自己的学习资料中寻找依据。</p></div><button id="qa-refresh" type="button" class="secondary">刷新资料与记录</button></div>
+          <div class="grid-two">
+            <section class="panel"><h2>向资料提问</h2><form id="qa-form"><label for="qa-sources">选择已解析成功的资料（可多选，最多10份）</label><select id="qa-sources" multiple size="6" required></select><p id="qa-empty-sources" hidden>暂无资料，请先到“我的知识库”上传。</p><button id="qa-more-sources" type="button" class="secondary" hidden>加载更多资料</button><label for="qa-question">你的问题</label><textarea id="qa-question" required maxlength="1000" placeholder="例如：although和however分别如何表达转折？"></textarea><p>提交后，问题和检索到的相关原文片段会发送给DeepSeek。资料不足时会明确提示，请核对回答引用。</p><button id="qa-submit" type="submit">依据资料回答</button></form><p id="qa-status" role="status" aria-live="polite"></p></section>
+            <section class="panel"><h2>问答记录</h2><div id="qa-history"></div><button id="qa-more-history" type="button" class="secondary" hidden>加载更多记录</button></section>
+            <section class="panel wide-panel"><h2>回答与原文引用</h2><div id="qa-result" aria-live="polite"></div></section>
+          </div>
         </section>
         <section id="review-view" hidden>
           <div class="page-heading"><h1>今日复习</h1><button id="generate-review" type="button">生成今日计划</button></div>

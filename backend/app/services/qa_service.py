@@ -1,0 +1,143 @@
+import re
+import time
+
+from pydantic import ValidationError
+from sqlalchemy import select
+
+from app.ai.qa_provider import QA_PROMPT_VERSION
+from app.core.errors import AppError
+from app.core.time import ensure_aware
+from app.models.qa import QACitation, QARecord, QAScope
+from app.models.user import UserProfile
+from app.repositories.qa_repo import QARepository
+from app.schemas.qa import QAOutput
+
+INSUFFICIENT = '所选资料中暂无足够依据回答这个问题，请补充资料或使用资料中的具体术语提问。'
+
+
+class QAService:
+    def __init__(self, db, provider=None):
+        self.db, self.provider = db, provider
+        self.repo = QARepository(db)
+
+    async def serialize(self, record):
+        scopes = await self.repo.scopes(record.id, record.user_id)
+        available = bool(scopes) and all(doc.owner_id == record.user_id
+            and doc.status in ('draft', 'published') and version.parse_status == 'ready'
+            for version, doc in scopes)
+        rows = await self.repo.citations(record.id, record.user_id)
+        if record.status == 'completed' and not rows:
+            available = False
+        scoped_versions = {version.id for version, _ in scopes}
+        citations = []
+        for citation, chunk, version, doc in rows:
+            locator = citation.locator
+            start, end, quote = locator.get('quote_start'), locator.get('quote_end'), locator.get('quote')
+            valid = (doc.owner_id == record.user_id and doc.status in ('draft', 'published')
+                     and version.id in scoped_versions
+                     and version.parse_status == 'ready' and chunk.index_status != 'deleted'
+                     and type(start) is int and type(end) is int and 0 <= start < end <= len(chunk.content)
+                     and chunk.content[start:end] == quote)
+            available = available and valid
+            citations.append({'ordinal': citation.ordinal, 'chunk_id': chunk.id, 'document_id': doc.id,
+                'document_version_id': version.id, 'title': doc.title, 'version': version.version,
+                'format': version.format, 'locator': locator, 'quote': quote})
+        return {'id': record.id, 'question': record.question, 'status': record.status,
+            'answer': record.answer if available else None,
+            'content_available': available, 'unavailable_reason': None if available else 'SOURCE_UNAVAILABLE',
+            'citations': citations if available else [],
+            'scopes': [{'document_id': doc.id, 'document_version_id': version.id,
+                        'title': doc.title, 'version': version.version} for version, doc in scopes] if available else [],
+            'model_version': record.model_version, 'prompt_version': record.prompt_version,
+            'latency_ms': record.latency_ms, 'token_usage': record.token_usage,
+            'retrieval_mode': 'keyword', 'created_at': ensure_aware(record.created_at)}
+
+    async def detail(self, user_id, qa_id):
+        record = await self.db.scalar(select(QARecord).where(QARecord.id == qa_id, QARecord.user_id == user_id))
+        if record is None:
+            raise AppError('QA_NOT_FOUND', '问答记录不存在或无权访问', 404)
+        return await self.serialize(record)
+
+    async def history(self, user_id, page, size):
+        records = (await self.db.scalars(select(QARecord).where(QARecord.user_id == user_id).order_by(
+            QARecord.created_at.desc(), QARecord.id).offset((page-1)*size).limit(size))).all()
+        return [await self.serialize(record) for record in records]
+
+    @staticmethod
+    def grounded_answer(output, sources):
+        if not output.supported:
+            return INSUFFICIENT, []
+        citations, seen, answer = [], {}, []
+        for claim in output.claims:
+            if re.search(r'\[\d+\]', claim.text):
+                raise ValueError('model supplied citation numbering')
+            ordinals = []
+            for reference in claim.citations:
+                chunk = sources.get(reference.source_id)
+                if chunk is None:
+                    raise ValueError('unknown source')
+                start = chunk.content.find(reference.quote)
+                if start < 0:
+                    raise ValueError('unsupported quote')
+                key = (chunk.id, reference.quote)
+                if key not in seen:
+                    seen[key] = len(citations)+1
+                    citations.append({'chunk_id': chunk.id, 'ordinal': seen[key], 'locator': {
+                        **chunk.locator, 'quote': reference.quote, 'quote_start': start,
+                        'quote_end': start+len(reference.quote)}})
+                ordinals.append(seen[key])
+            answer.append(claim.text+' '+''.join(f'[{number}]' for number in dict.fromkeys(ordinals)))
+        return '\n\n'.join(answer), citations
+
+    async def ask(self, user_id, command):
+        started = time.monotonic()
+        # User-scoped DB serialization prevents concurrent retries from duplicating paid calls.
+        await self.db.scalar(select(UserProfile).where(UserProfile.id == user_id).with_for_update())
+        request_id = f'qa:{user_id}:{command.request_key}'
+        existing = await self.repo.by_key(user_id, request_id)
+        if existing:
+            scopes = await self.repo.scopes(existing.id, user_id)
+            if existing.question != command.question or {doc.id for _, doc in scopes} != set(command.document_ids):
+                raise AppError('SUBMISSION_CONFLICT', '同一请求编号不能用于不同的问题或资料范围', 409)
+            return await self.serialize(existing)
+        owned, versions = await self.repo.selected_versions(user_id, command.document_ids)
+        if len(owned) != len(command.document_ids):
+            raise AppError('DOCUMENT_NOT_FOUND', '资料不存在或无权访问', 404)
+        if len(versions) != len(command.document_ids):
+            raise AppError('DOCUMENT_NOT_READY', '所选资料尚未解析完成，请等待解析成功后提问', 422)
+        record = QARecord(user_id=user_id, question=command.question, request_id=request_id,
+                          prompt_version=QA_PROMPT_VERSION, status='pending')
+        self.db.add(record)
+        await self.db.flush()
+        self.db.add_all([QAScope(user_id=user_id, qa_id=record.id, document_version_id=version.id)
+                         for version, _ in versions])
+        chunks = await self.repo.retrieve([version.id for version, _ in versions], command.question)
+        sources = {f'S{index}': chunk for index, chunk in enumerate(chunks, 1)}
+        citations = []
+        if not chunks:
+            record.status, record.answer = 'insufficient', INSUFFICIENT
+        else:
+            try:
+                reply = await self.provider.answer({'question': command.question, 'sources': [
+                    {'id': name, 'text': chunk.content} for name, chunk in sources.items()]})
+                output = QAOutput.model_validate_json(reply.content)
+                answer, citations = self.grounded_answer(output, sources)
+                record.status = 'completed' if output.supported else 'insufficient'
+                record.answer, record.model_version = answer, reply.model
+                record.token_usage = reply.token_usage
+            except (ValidationError, ValueError):
+                record.status, record.answer = 'failed', 'AI回答的引用未通过校验，请稍后重新提问。'
+                citations = []
+            except AppError as error:
+                record.status, record.answer = 'failed', error.message
+                citations = []
+        # Recheck after model I/O and hold shared source locks until the answer commits.
+        still_owned = await self.repo.lock_sources(user_id, command.document_ids)
+        scopes = await self.repo.scopes(record.id, user_id)
+        if len(still_owned) != len(command.document_ids) or any(version.parse_status != 'ready' for version, _ in scopes):
+            record.status, record.answer = 'insufficient', INSUFFICIENT
+            citations = []
+        self.db.add_all([QACitation(user_id=user_id, qa_id=record.id, **citation) for citation in citations])
+        record.latency_ms = int((time.monotonic()-started)*1000)
+        await self.db.commit()
+        return await self.serialize(record)

@@ -5,6 +5,7 @@ from app.models.practice import Question, QuestionVersion, AttemptRecord, Questi
 from app.models.error_analysis import AnalysisLabel, ErrorAnalysis, ErrorTag
 from app.models.review import ReviewAllocation, ReviewPlan, ReviewResult, ReviewTask
 from app.models.document_parse import DocumentParseJob
+from app.models.qa import QARecord, QAScope, QACitation
 
 __all__ = [
     'AuthSession', 'UserProfile', 'SourceDocument', 'DocumentVersion', 'KnowledgeChunk',
@@ -12,4 +13,5 @@ __all__ = [
     'AnalysisLabel', 'ErrorAnalysis', 'ErrorTag',
     'ReviewAllocation', 'ReviewPlan', 'ReviewResult', 'ReviewTask',
     'DocumentParseJob',
+    'QARecord', 'QAScope', 'QACitation',
 ]

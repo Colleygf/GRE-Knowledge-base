@@ -24,6 +24,7 @@ evidence必须有1至6项，source只可为stem/reasoning/explanation，quote必
 class ModelReply:
     content: str
     model: str
+    token_usage: dict | None = None
 
 
 class AnalysisProvider(Protocol):
@@ -36,12 +37,15 @@ class DeepSeekProvider:
         self.transport = transport
 
     async def analyze(self, context: dict) -> ModelReply:
+        return await self.complete(SYSTEM_PROMPT, context)
+
+    async def complete(self, system_prompt: str, context: dict) -> ModelReply:
         key = self.settings.deepseek_api_key.get_secret_value().strip()
         if not key:
             raise AppError('AI_NOT_CONFIGURED', 'AI尚未配置，请在后端设置DeepSeek密钥；你仍可手动确认错因', 503)
         payload = {
             'model': self.settings.deepseek_model,
-            'messages': [{'role': 'system', 'content': SYSTEM_PROMPT},
+            'messages': [{'role': 'system', 'content': system_prompt},
                          {'role': 'user', 'content': json.dumps(context, ensure_ascii=False)}],
             'response_format': {'type': 'json_object'},
             'reasoning_effort': 'none', 'max_tokens': self.settings.deepseek_max_tokens,
@@ -69,7 +73,11 @@ class DeepSeekProvider:
                     or not content.strip() or len(content) > 12_000
                     or not isinstance(model, str) or not model.strip() or len(model) > 200):
                 raise ValueError('incomplete reply')
-            return ModelReply(content=content, model=model)
+            usage = data.get('usage') or {}
+            usage = {name: value for name, value in usage.items()
+                     if name in ('prompt_tokens', 'completion_tokens', 'total_tokens')
+                     and type(value) is int and value >= 0} if isinstance(usage, dict) else {}
+            return ModelReply(content=content, model=model, token_usage=usage or None)
         except (TimeoutError, httpx.TimeoutException):
             raise AppError('AI_TIMEOUT', 'AI响应超时，请稍后重试；你仍可手动确认错因', 504) from None
         except httpx.HTTPError:

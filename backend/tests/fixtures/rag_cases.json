@@ -1,0 +1,18 @@
+{
+  "paragraphs": [
+    "Although introduces a contrast between two clauses.",
+    "However connects a contrasting idea to the previous sentence.",
+    "Because introduces a cause or reason.",
+    "转折关系表示前后意思存在反差，需要结合上下文理解。",
+    "因果关系强调原因和结果之间的联系。"
+  ],
+  "cases": [
+    {"question": "How does Although express contrast?", "expected": "Although introduces"},
+    {"question": "What does Because introduce?", "expected": "Because introduces"},
+    {"question": "转折关系怎么理解？", "expected": "转折关系表示"},
+    {"question": "因果关系是什么？", "expected": "因果关系强调"},
+    {"question": "请问however的用法", "expected": "However connects"},
+    {"question": "How are galaxies classified?", "expected": null},
+    {"question": "怎么设置GPU显存？", "expected": null}
+  ]
+}
