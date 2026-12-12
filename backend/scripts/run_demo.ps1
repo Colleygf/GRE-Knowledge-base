@@ -11,13 +11,20 @@ Write-Host "Login: http://127.0.0.1:$Port/login"
 Write-Host "Home:  http://127.0.0.1:$Port/home"
 Write-Host "API:  http://127.0.0.1:$Port/docs"
 Push-Location $backendPath
+$workerProcess = $null
 try {
     if ($SeedPractice) {
         & $pythonPath scripts/seed_practice.py
         if ($LASTEXITCODE -ne 0) { throw 'Practice demo import failed.' }
     }
+    & $pythonPath scripts/run_document_worker.py --check
+    if ($LASTEXITCODE -ne 0) { throw 'Parser unavailable: install backend dependencies and apply migration 003 to the existing database.' }
+    $workerLogPath = Join-Path $backendPath '.data'
+    New-Item -ItemType Directory -Path $workerLogPath -Force | Out-Null
+    $workerProcess = Start-Process -FilePath $pythonPath -ArgumentList @('scripts/run_document_worker.py') -WorkingDirectory $backendPath -WindowStyle Hidden -RedirectStandardOutput (Join-Path $workerLogPath 'document-worker.out.log') -RedirectStandardError (Join-Path $workerLogPath 'document-worker.err.log') -PassThru
     & $pythonPath -m uvicorn app.main:app --host 127.0.0.1 --port $Port
     if ($LASTEXITCODE -ne 0) { throw 'API failed to start. Check whether the port is already in use.' }
 } finally {
+    if ($workerProcess -and -not $workerProcess.HasExited) { Stop-Process -Id $workerProcess.Id -ErrorAction SilentlyContinue }
     Pop-Location
 }

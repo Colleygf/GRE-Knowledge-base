@@ -12,18 +12,37 @@ from app.db.session import get_db
 from app.models.user import UserProfile
 from app.schemas.document import DocumentUpdate
 from app.services.document_service import DocumentService
+from app.services.document_import_service import DocumentImportService, file_kind
 
 router = APIRouter(tags=['documents'])
 
 
 @router.post('/documents', status_code=201)
-async def upload(request: Request, title: str = Form(...), source_ref: str = Form(...),
+async def upload(request: Request, response: Response, title: str = Form(...), source_ref: str = Form(...),
                  file: UploadFile = File(...), user: UserProfile = Depends(get_current_user),
                  db: AsyncSession = Depends(get_db)):
-    if not (file.filename or '').lower().endswith('.txt'):
-        raise AppError('UNSUPPORTED_FORMAT', '本阶段支持UTF-8 TXT；PDF和DOCX尚未接入', 415)
+    kind = file_kind(file.filename)
     raw = await file.read(get_settings().upload_max_bytes + 1)
-    return envelope(request, await DocumentService(db).create(user.id, title, source_ref, raw))
+    data = await DocumentImportService(db).create(user.id, title, source_ref, raw, kind)
+    response.status_code = 201 if kind == 'txt' else 202
+    return envelope(request, data)
+
+
+@router.post('/documents/{document_id}/versions')
+async def upload_version(document_id: UUID, request: Request, response: Response,
+                         file: UploadFile = File(...), user: UserProfile = Depends(get_current_user),
+                         db: AsyncSession = Depends(get_db)):
+    kind = file_kind(file.filename)
+    raw = await file.read(get_settings().upload_max_bytes + 1)
+    data = await DocumentImportService(db).add_version(document_id, user.id, raw, kind)
+    response.status_code = 201 if kind == 'txt' else 202
+    return envelope(request, data)
+
+
+@router.post('/documents/{document_id}/versions/{version_id}/retry')
+async def retry(document_id: UUID, version_id: UUID, request: Request,
+                user: UserProfile = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return envelope(request, await DocumentImportService(db).retry(document_id, version_id, user.id))
 
 
 @router.get('/documents')
@@ -53,15 +72,18 @@ async def delete(document_id: UUID, user: UserProfile = Depends(get_current_user
 
 @router.get('/documents/{document_id}/download')
 async def download(document_id: UUID, user: UserProfile = Depends(get_current_user),
-                   db: AsyncSession = Depends(get_db)):
+                   db: AsyncSession = Depends(get_db), version_id: UUID | None = None):
     service = DocumentService(db)
     await service.owned(document_id, user.id)
     versions = await service.repo.versions(document_id)
-    current = next((v for v in versions if v.parse_status == 'ready'), None)
+    current = (next((v for v in versions if v.id == version_id), None) if version_id else
+               next((v for v in versions if v.parse_status == 'ready'), versions[0] if versions else None))
     path = service.storage_path(current.storage_key) if current else None
     if path is None or not path.is_file():
         raise AppError('FILE_NOT_FOUND', '原文件不可用', 404)
-    return FileResponse(path, filename='document.txt', media_type='text/plain; charset=utf-8')
+    types = {'txt': 'text/plain; charset=utf-8', 'pdf': 'application/pdf',
+             'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
+    return FileResponse(path, filename=f'document.{current.format}', media_type=types[current.format])
 
 
 @router.get('/knowledge/search')

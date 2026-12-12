@@ -8,6 +8,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.time import utcnow
 from app.models.document import SourceDocument, DocumentVersion, KnowledgeChunk
+from app.models.document_parse import DocumentParseJob
 from app.repositories.document_repo import DocumentRepository
 
 
@@ -104,15 +105,22 @@ class DocumentService:
         # Only the latest successfully parsed version is effective for reading and search.
         current = next((v for v in versions if v.parse_status == 'ready'), None)
         chunks = await self.repo.chunks(current.id) if current else []
+        jobs = {job.version_id: job for job in await self.db.scalars(select(DocumentParseJob).where(
+            DocumentParseJob.version_id.in_([version.id for version in versions])))}
         return {'id': doc.id, 'title': doc.title, 'source_ref': doc.source_ref,
             'visibility': doc.visibility, 'status': doc.status,
             'version': current.version if current else None,
-            'parse_status': current.parse_status if current else 'pending',
+            'format': current.format if current else (versions[0].format if versions else None),
+            'parse_status': current.parse_status if current else (versions[0].parse_status if versions else 'pending'),
+            'latest_version_id': versions[0].id if versions else None,
+            'latest_parse_status': versions[0].parse_status if versions else None,
             'search_mode': 'keyword', 'vector_index_status': 'not_implemented',
-            'versions': [{'id': v.id, 'version': v.version, 'parse_status': v.parse_status,
+            'versions': [{'id': v.id, 'version': v.version, 'format': v.format,
+                          'parse_status': v.parse_status, 'error_message': v.error_message,
+                          'attempts': jobs[v.id].attempts if v.id in jobs else 0,
                           'file_hash': v.file_hash} for v in versions],
             'chunks': [{'id': c.id, 'content': c.content, 'locator': c.locator} for c in sorted(
-                chunks, key=lambda c: (c.locator['paragraph'], c.locator['start']))]}
+                chunks, key=lambda c: (c.locator.get('order', 0), c.locator.get('paragraph', 0), c.locator['start']))]}
 
     async def update(self, document_id, user_id, cmd):
         doc = await self.owned(document_id, user_id, lock=True)

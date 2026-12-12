@@ -1,6 +1,6 @@
 # 知因 GRE 学习助手：团队与AI协作开发计划
 
-更新日期：2026-12-11。当前任务分支：`codex/ai-01-deepseek`，由集成分支继续开发；功能基线：`a8f0b0a`（人工错因、复习和报告）加本分支AI-01改动，此前练习基线为 `ef8bcea`。AI-01代码和真实供应商调用已验收，当前8000服务已注册AI路由。用户已授权提交并推送本功能分支，远程main尚未合并；公开内容限代码、测试、无密钥配置样例和获准协作文件。本文件提供仓库内可执行的协作计划；其他本地需求书、数据库说明和概要设计书未随本文件公开。
+更新日期：2026-12-11。当前任务分支：`codex/kb-01-document-import`，基于已推送的AI分支提交`22a200a`继续开发KB-01。人工错因、复习、统计和DeepSeek候选已完成；本轮新增PDF/DOCX后台解析，代码已本地验收，已有8000服务需重启加载KB-01接口及Worker。数据库已应用002和003，远程main尚未合并功能分支；本轮尚未提交或推送。公开内容限代码、测试、无密钥配置样例和获准协作文件；其他本地需求书、数据库说明和概要设计书未随本文件公开。
 
 ## 1. 项目目标与当前事实
 
@@ -11,15 +11,15 @@
 | 范围 | 当前实际能力 | 尚未完成 |
 | --- | --- | --- |
 | 工程与账户 M1 | FastAPI、会话、注册登录、退出撤销、档案API、用户隔离 | 多实例登录限流、完整角色管理、档案引导页 |
-| 资料 M2 | UTF-8 TXT上传、同步分段、定位、版本修订、原文下载、删除、本人关键词检索 | PDF/DOCX、独立Worker、公共资料审核、向量索引 |
+| 资料 M2 | TXT同步分段；PDF/DOCX持久队列和独立Worker；页/段/表格定位、新版文件、失败重试、租约恢复、原文下载、删除、本人关键词检索 | OCR、公共资料审核、向量索引和RAG |
 | 练习 M4 | TC/SE单题、题型筛选、确定性判分、幂等提交、收藏、历史、理由/信心、10道原创演示题 | 难度/知识点筛选、批量练习集 |
 | 人工错因 | 主/次标签、确认及修订、版本历史、陈旧页面409、用户隔离 | 知识片段关联 |
 | AI错因候选 | DeepSeek适配器、结构化候选、题干/理由/解析的逐字引用校验、缓存去重、手动采纳；已验证真实调用 | 知识库检索增强、跨供应商质量评测、生产用量治理 |
 | 题目复习 | 上海日期、每日额度快照、逾期结转、生成去重、版本固定、作答/完成、下次日期 | 词汇复习、更完整的学习计划配置界面 |
 | 学习统计 | 首次作答正确率、重复次数、当前确认错因分布、按分配日计算复习完成率 | 独立报告页、趋势图及导出 |
 | Web | 独立登录页、学习概览及真实报告、知识库、专项练习、作答记录内错因表单、今日复习 | 词汇和管理页；Vue迁移 |
-| 质量 | 86项pytest通过；PG专项另行通过；Edge错因/复习/报告及AI交互在390/1440/1920检查通过；真实DeepSeek请求通过 | 生产部署、远程CI结果确认、完整运维恢复演练；AI质量评估样本尚不足 |
-| 数据库 | `01_schema.sql`定义29表；迁移002新增review_allocation及复习作答唯一索引，升级后30表 | 后续业务表存在不代表相应功能已实现；已有库不得重跑初始化 |
+| 质量 | 96项pytest通过，默认跳过2项外置PG专项；KB-01独立PG并发专项通过；Edge资料/AI等交互在390/1440/1920检查通过；真实DeepSeek请求通过 | 生产部署、远程CI结果确认、完整运维恢复演练；AI质量评估样本尚不足 |
+| 数据库 | 原29表加迁移002复习分配表、迁移003解析任务表，升级后31表 | 后续业务表存在不代表相应功能已实现；已有库不得重跑初始化 |
 
 人工错因、规则排程、基础学习报告及DeepSeek错因候选已实现。结构化词汇、RAG问答和管理后台尚未实现；AI只提出候选，不自动确认、判分或排程，不以旧静态原型中的预置页面证明实现完成。
 
@@ -54,6 +54,8 @@ AI-01本轮认领：`AI-01 / Codex / codex/ai-01-deepseek / 新增模型适配�
 
 ## 3. 里程碑与推荐顺序
 
+KB-01本轮认领：`KB-01 / Codex / codex/kb-01-document-import / 新增PDF/DOCX解析器、持久任务/Worker、上传版本及重试API、迁移003和测试；扩展资料服务与页面 / 2026-12-11本地交付 / 本地验收通过，见§9.6`。依据用户“按照计划继续实现”的授权，选择M4中依赖已满足的资料扩展。基于22a200a，依赖M2和现有TXT流程；本轮由Codex负责router/models注册、home.html/home.js公共接线，无其他并行写入者。真实用户历史不作演示改写，本轮不扩展RAG或OCR，不自动提交或推送。
+
 | 里程碑 | 可展示结果 | 前置条件 | 通过标准 |
 | --- | --- | --- | --- |
 | M0 共享基线 | 新成员可启动项目，接口和分工明确 | 当前代码 | ENV-01、CT-01完成，原有44项测试无回归 |
@@ -87,7 +89,7 @@ AI-01本轮认领：`AI-01 / Codex / codex/ai-01-deepseek / 新增模型适配�
 | STA-01 / P1 | B或C、E | INT-02 | 统计接口与固定数据核对：每用户每稳定question的最早attempt为首次；只统计current confirmed标签；明确完成率分母及日期快照 | 通过，固定样本核对统计口径 |
 | WEB-03 / P1 | D | STA-01 | 主页接真实统计、报告明细与样本量；无数据不显示虚构百分比，重复练习前后口径保持一致 | 通过，Edge 实测首页报告 |
 | DOC-01 / P1 | A、E | M1～M3 | 梳理本地需求矩阵实际状态、接口和字段差异；仓库计划更新为已验收；其他项目文档继续只在本地同步 | 部分完成：本计划已同步；需求矩阵及其他设计文档尚待逐项核对 |
-| KB-01 / P2 | 后续认领 | M2 | PDF/DOCX解析、持久化Worker、失败重试、页/段定位、成功版本切换；解析器不执行文档指令或访问任意网络 | 待认领 |
+| KB-01 / P2 | Codex | M2 | PDF/DOCX解析、持久化Worker、失败重试、页/段定位、成功版本切换；解析器不执行文档指令或访问任意网络 | 本地验收通过，见§9.6；RAG和OCR未实现 |
 | VOC-01 / P2 | 后续认领 | CT-01后独立规划 | 词条/多义项、辨析关系、收藏/掌握；明确词条修订时个人进度继承；再扩展词汇复习，不能用TXT笔记冒充词卡 | 待认领 |
 | AI-01 / P2 | Codex | INT-01及受权知识检索 | 可替换模型适配器、结构化错因候选、证据校验、超时降级；候选不得成为当前确认结果，用户确认才生效 | 本轮切片通过，见§9.4：DeepSeek错因候选；证据限本人作答的题干、理由和标准解析，不含知识库RAG |
 | RAG-01 / P2 | 后续认领 | KB-01、AI-01 | 按权限检索、引用定位、无依据拒答、删除撤权；冻结评估集并记录质量结果，不只展示几条成功回答 | 待认领 |
@@ -179,6 +181,15 @@ AI-01本轮认领：`AI-01 / Codex / codex/ai-01-deepseek / 新增模型适配�
 - 密钥缺失返回503 AI_NOT_CONFIGURED；供应商鉴权、限流或连接失败返回503 AI_UNAVAILABLE；总超时返回504 AI_TIMEOUT；JSON、标签、引用或截断校验失败返回502 AI_INVALID_RESPONSE，均不生成伪候选，可继续手动流程。
 - 本轮无需迁移：candidate_labels和evidence_refs是原SQL已有JSONB列，仅补全ORM映射；SQLite测试使用JSON类型。适配器使用已有httpx依赖，未增加模型SDK。
 
+### 5.5 PDF/DOCX导入（KB-01）
+
+- 既有`POST /documents`仍接收title/source_ref/file：TXT同步解析返回201，PDF/DOCX校验格式和大小后保存原件、版本及持久任务，返回202。只信任内容签名及DOCX结构，不依赖客户端MIME；限制20MB、提取正文200000字符、PDF300页，扫描件不做OCR。
+- 新增`POST /documents/{id}/versions`，上传file生成递增版本；锁定归属资料确保并发不重号。新版本未成功时，读取与检索仍使用最高ready版本，不改变历史片段ID。TXT正文编辑继续另存TXT版本。
+- 新增`POST /documents/{id}/versions/{version_id}/retry`：本人failed版本重新排队；pending/running重复请求不重置次数；ready版本不可重跑，返回422。任务归属不符返回404。
+- 详情返回latest_version_id/latest_parse_status和当前format；versions中增加format/error_message/attempts。PDF片段locator包含page/paragraph/start/end/order，DOCX包含正文paragraph及表格table/row/cell定位，均使用提取文字的字符偏移，Word不伪造页码。下载接口新增可选version_id，按格式返回原文件；历史文件仍校验资料归属。
+- 独立Worker用`FOR UPDATE SKIP LOCKED`领取任务，先提交running状态再在子进程解析。默认总超时30秒、租约60秒；中断后可再领取，新的lease_token阻止旧Worker迟到提交。瞬时失败最多尝试3次，文件损坏、加密或无文字直接failed，允许本人显式重试。任务存于数据库，不使用内存BackgroundTasks代替持久队列。
+- 完成时按资料→任务锁顺序检查归属、删除状态和租约，再原子写入片段并设ready。删除优先撤销读权限、清空片段；已删除资料不会被运行中的Worker恢复发布。提取器不调用模型、执行宏或访问文档中的URL。PDF使用[pypdf文本提取](https://pypdf.readthedocs.io/en/latest/user/extract-text.html)，DOCX使用[python-docx正文遍历](https://python-docx.readthedocs.io/en/latest/api/document.html)。
+
 ## 6. 新协作者启动与验证
 
 ### 已有项目机器
@@ -194,6 +205,8 @@ cd backend
 ```
 
 打开`http://127.0.0.1:8000/login`，接口调试在`/docs`。本地默认PostgreSQL端口55433；脚本依赖项目.conda环境及本机数据目录，不是跨机器部署脚本。
+
+KB-01新增依赖pypdf和python-docx，先在所用虚拟环境安装`pip install -e ./backend`。已有库应先备份并验证恢复，再依次补齐尚未执行的002/003；本机本轮已执行003，不要重复执行。run_demo.ps1会检查003和解析依赖，启动独立Worker，并在API终止时停止本轮Worker；日志在被忽略的`backend/.data/document-worker.*.log`。单独启动Worker：在backend执行`python scripts/run_document_worker.py`，`--once`处理最多一个任务，`--check`仅检查依赖和迁移。只运行uvicorn不会自动启动Worker。
 
 AI启用：在本地`backend/.env`填写DEEPSEEK_API_KEY，模型默认DEEPSEEK_MODEL=deepseek-flash。DEEPSEEK_TIMEOUT_SECONDS默认20，DEEPSEEK_MAX_TOKENS默认1000。配置变更或新增路由后，在原运行终端Ctrl+C，再执行启动脚本；浏览器Ctrl+F5更新页面模块。真实密钥只放本地.env，不进入示例、日志或提交。官方模型和计费可核对[DeepSeek价格](https://api-docs.deepseek.com/quick_start/pricing/)及[JSON输出](https://api-docs.deepseek.com/guides/json_mode/)。
 
@@ -222,6 +235,7 @@ CREATE DATABASE gre OWNER gre_app ENCODING 'UTF8' TEMPLATE template0;
 $env:PGCLIENTENCODING = 'UTF8'
 psql -h 127.0.0.1 -p 5432 -U gre_app -d gre -v ON_ERROR_STOP=1 -f ./01_schema.sql
 psql -h 127.0.0.1 -p 5432 -U gre_app -d gre -v ON_ERROR_STOP=1 -f ./backend/migrations/002_review_allocations.sql
+psql -h 127.0.0.1 -p 5432 -U gre_app -d gre -v ON_ERROR_STOP=1 -f ./backend/migrations/003_document_parse_jobs.sql
 Copy-Item ./backend/.env.example ./backend/.env
 ```
 
@@ -349,3 +363,13 @@ M3：固定样本先手算首次正确率、错因分布与完成率，再与报
 2026-12-11用户明确授权推送后，提交并发布`codex/ai-01-deepseek`功能分支；不直接合并main，不改写远程历史。发布范围包含AI适配器、候选API/schema/service、已有JSONB字段ORM映射、页面交互、测试、CI及本计划。配置样例使用数据库密码占位符和空API Key；真实.env、编辑器配置、旧原型目录、其他本地文档与临时文件均排除。
 
 验收沿用§9.4的86项回归、独立PG专项、Edge及真实DeepSeek调用结果；发布准备未修改业务逻辑。已检查当前服务ready返回200、OpenAPI存在AI路由。后续集成人检查远程CI结果，再将本分支合入main；本轮推送授权不包含合并。AI-01没有新增迁移，首次采用a8f0b0a的既有数据库仍需按§6应用002；不要重跑初始化。
+
+### 9.6 KB-01资料解析验收
+
+- 新增迁移003，仅增加document_parse_job（version_id主键外键、attempts、available_at、lease_until和lease_token）。既有TXT及其片段ID不改。当前本地库升级前pg_dump备份已在独立库完整恢复并逐表核对；升级后31表，原30表的行数/内容摘要全部一致。备份与恢复验证记录位于本地`.matrix-work/backups/gre-pre003-20261211.sql`及`kb-upgrade-verification-20261211.json`，不进入Git。撤回时先停所有Worker，恢复备份至独立库核验，不直接覆盖在用数据库或删除在用任务表。
+- `python -m pytest tests/test_document_import.py tests/test_documents.py --tb=short`：25通过；完整tests：96通过、2跳过。跳过项是需要外置PG空库的AI/资料专项，不表示失败；本轮KB独立PG专项另行执行并通过。主测试运行时为本机可写的Python3.12及项目依赖，临时文件在`.matrix-work`。
+- 在新建空库执行01_schema.sql、002、003后，设置GRE_DOCUMENT_TEST_DATABASE_URL并执行`python -m pytest tests/test_document_postgres.py --tb=short`，1通过。覆盖两个Worker同时领取不同任务、同资料并发上传形成V2/V3、删除与完成竞争后不可读/无正文复活。未对演示库执行该破坏性测试。
+- 单元/流程验证含真实PDF和DOCX提取、页/段/表格定位、后台子进程、UTF-8 TXT原流程、原文下载、历史片段保留、仅ready新版参与搜索、失败重试幂等、瞬时失败最多3次、租约过期重领、旧租约不能提交、用户隔离和删除阻止发布。当前未实现OCR、版式还原、Word页眉页脚/批注提取或向量索引。
+- Edge连接独立验证库及真实Worker，走通PDF排队→项目Python Worker处理→刷新状态→页码检索/原文件下载→上传DOCX新版→旧版继续可读→成功切换与表格定位→坏PDF失败→手动重试→删除。检查390/1440/1920页面无横向溢出并人工抽查1440截图。补测新版本上传/切换后清理旧搜索结果。测试原文件和截图仅保留本地。
+- 项目Python已安装声明的解析依赖，`python scripts/run_document_worker.py --check`验证实际演示库的003及组件就绪。API+Worker合用的run_demo.ps1已接线，当前用户原终端中的旧服务需Ctrl+C后再启动，浏览器Ctrl+F5加载页面。开发工具直接调用原conda Python写本地文件出现权限问题，故隔离浏览器API使用可写测试运行时，Worker使用实际项目Python。随后另外向用户已启动的8000服务创建临时自检账号，验证真实TXT文件上传/下载/删除通过，并只清理该账号刚创建的数据，未修改其他用户记录；该写入限制与工具执行上下文有关。
+- 本轮只同步协作计划和本地README；完整需求矩阵与设计文档对照仍属DOC-01待办。CI已接入003和独立资料PG专项，远程CI本轮未运行。代码留在codex/kb-01-document-import，未提交或推送。

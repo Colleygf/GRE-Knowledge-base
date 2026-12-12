@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     daily_limit_max: int = 100
     storage_dir: str = '.data/documents'
     upload_max_bytes: int = 20 * 1024 * 1024
+    document_parse_timeout_seconds: float = Field(default=30, ge=1, le=120)
 
     deepseek_api_key: SecretStr = SecretStr('')
     deepseek_model: str = Field(default='deepseek-flash', min_length=1, max_length=120)

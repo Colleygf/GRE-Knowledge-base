@@ -2,11 +2,14 @@ import { api, clearSession, jsonOptions, requireUser, readSession } from './auth
 import { initializePractice, enterPracticeView } from './practice.js';
 import { loadReview } from './review.js';
 import { loadStats } from './stats.js';
+import { locatorText, showImportStatus } from './document-import.js';
 
 const $ = id => document.getElementById(id);
 let selected = null;
 let documents = [];
 let page = 1;
+let selectedFormat = 'txt';
+let selectedVersion = null;
 
 function message(value, error = false) {
   $('message').hidden = false;
@@ -79,25 +82,32 @@ async function refresh(append = false) {
 
 async function openDoc(id) {
   const doc = await api(`/documents/${id}`);
+  if (selected === id && selectedVersion !== doc.version) $('results').replaceChildren();
   selected = id;
+  selectedVersion = doc.version;
+  selectedFormat = doc.format || 'txt';
   location.hash = 'knowledge';
   showView();
   $('detail').replaceChildren();
   $('detail').className = '';
-  text($('detail'), 'p', `V${doc.version} · ${doc.chunks.length}个片段 · ${doc.parse_status === 'ready' ? '已解析' : '等待解析'}`).className = 'detail-summary';
-  text($('detail'), 'small', '版本记录：' + doc.versions.map(version => `V${version.version}`).join('、'));
+  text($('detail'), 'p', `${doc.version ? '当前 V' + doc.version : '暂无可检索版本'} · ${doc.chunks.length}个片段`).className = 'detail-summary';
+  showImportStatus($('detail'), doc, () => openDoc(id), message);
   for (const chunk of doc.chunks) {
     const article = document.createElement('article');
-    text(article, 'small', `第${chunk.locator.paragraph}段 · 字符${chunk.locator.start}—${chunk.locator.end}`);
+    text(article, 'small', `${locatorText(chunk.locator)} · 字符${chunk.locator.start}—${chunk.locator.end}`);
     text(article, 'p', chunk.content);
     $('detail').append(article);
   }
   $('edit').hidden = false;
   $('edit-title').value = doc.title;
   $('edit-source').value = doc.source_ref;
+  $('edit-content').required = Boolean(doc.version);
+  $('edit-content').readOnly = !doc.version;
+  $('upload-version').hidden = false;
   const paragraphs = new Map();
   for (const chunk of doc.chunks) {
-    paragraphs.set(chunk.locator.paragraph, (paragraphs.get(chunk.locator.paragraph) || '') + chunk.content);
+    const key = `${chunk.locator.page || 0}:${chunk.locator.paragraph}`;
+    paragraphs.set(key, (paragraphs.get(key) || '') + chunk.content);
   }
   $('edit-content').value = [...paragraphs.values()].join('\n');
 }
@@ -117,7 +127,19 @@ $('upload').onsubmit = action(async () => {
   const doc = await api('/documents', { method: 'POST', body: form });
   await refresh();
   await openDoc(doc.id);
-  message('上传成功，原文和段落已保存。');
+  message(doc.latest_parse_status === 'ready' ? '上传成功，原文和段落已保存。' : '原文件已保存，已进入后台解析队列。');
+});
+
+$('upload-version').onsubmit = action(async () => {
+  if (!selected) return;
+  const form = new FormData();
+  form.set('file', $('version-file').files[0]);
+  await api(`/documents/${selected}/versions`, {method: 'POST', body: form});
+  $('results').replaceChildren();
+  await refresh();
+  await openDoc(selected);
+  $('version-file').value = '';
+  message('新版本已保存，解析成功后自动用于检索。');
 });
 
 $('refresh').onclick = action(() => refresh());
@@ -128,7 +150,7 @@ $('search').onsubmit = action(async () => {
   if (!hits.length) text($('results'), 'p', '现有资料中没有找到匹配原文，试试其他关键词。').className = 'empty';
   for (const hit of hits) {
     const article = document.createElement('article');
-    const button = text(article, 'button', `${hit.title} · V${hit.version} · 第${hit.locator.paragraph}段`);
+    const button = text(article, 'button', `${hit.title} · V${hit.version} · ${locatorText(hit.locator)}`);
     button.className = 'secondary';
     button.onclick = action(() => openDoc(hit.document_id));
     text(article, 'p', hit.content);
@@ -139,7 +161,8 @@ $('search').onsubmit = action(async () => {
 
 $('edit').onsubmit = action(async () => {
   await api(`/documents/${selected}`, jsonOptions('PATCH', {
-    title: $('edit-title').value, source_ref: $('edit-source').value, content: $('edit-content').value,
+    title: $('edit-title').value, source_ref: $('edit-source').value,
+    ...($('edit-content').value.trim() ? {content: $('edit-content').value} : {}),
   }));
   await refresh();
   await openDoc(selected);
@@ -152,6 +175,7 @@ $('delete').onclick = action(async () => {
   await api(`/documents/${selected}`, { method: 'DELETE' });
   selected = null;
   $('edit').hidden = true;
+  $('upload-version').hidden = true;
   $('edit-content').value = '';
   $('detail').textContent = '资料已删除。';
   $('results').replaceChildren();
@@ -170,7 +194,7 @@ $('download').onclick = action(async () => {
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${$('edit-title').value || 'knowledge'}.txt`;
+  link.download = `${$('edit-title').value || 'knowledge'}.${selectedFormat}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
