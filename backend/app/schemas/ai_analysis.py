@@ -13,7 +13,7 @@ class CandidateRequest(BaseModel):
 
 class EvidenceQuote(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    source: Literal['stem', 'reasoning', 'explanation']
+    source: Literal['stem', 'reasoning', 'explanation', 'knowledge_1', 'knowledge_2', 'knowledge_3']
     quote: str = Field(min_length=1, max_length=500)
 
 

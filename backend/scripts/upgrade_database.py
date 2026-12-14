@@ -21,7 +21,7 @@ from ops_common import pg_run
 MIGRATIONS = [
  '002_review_allocations.sql', '003_document_parse_jobs.sql', '004_management_delivery.sql',
  '005_data_governance.sql', '006_learning_preferences.sql', '007_review_policy_snapshot.sql',
- '008_question_difficulty.sql', '009_document_labels.sql',
+ '008_question_difficulty.sql', '009_document_labels.sql', '010_qa_source_metadata.sql',
 ]
 ORIGINAL = set('user_profile auth_session source_document document_version knowledge_chunk knowledge_point vocabulary_entry vocabulary_relation user_vocabulary question question_version question_knowledge attempt_record question_bookmark error_tag error_analysis analysis_label error_knowledge review_plan review_task review_result qa_record qa_scope qa_citation config_version feedback_ticket data_job deletion_ledger audit_event'.split())
 
@@ -90,6 +90,8 @@ def installation(inspector):
       ['intervals_snapshot' in columns('review_task'), constraint('review_task','review_interval_snapshot_array')],
       ['difficulty' in columns('question_version'), constraint('question_version','question_version_difficulty_range')],
       [table_marker('document_labels',['document_id','labels'],uuid_columns=['document_id'],json_columns=['labels'])],
+      [*[name in columns('qa_scope') for name in ('source_title', 'source_ref')],
+       'disposition_reason' in columns('error_analysis'), 'metadata_history' in columns('source_document')],
     ]
     status = []
     gap = False

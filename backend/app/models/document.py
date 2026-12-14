@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,6 +16,8 @@ class SourceDocument(Base):
     title: Mapped[str] = mapped_column(String(200))
     source_ref: Mapped[str] = mapped_column(Text)
     license_note: Mapped[str | None] = mapped_column(Text)
+    metadata_history: Mapped[list] = mapped_column(
+        JSON().with_variant(JSONB(), 'postgresql'), default=list, server_default=text("'[]'"))
     visibility: Mapped[str] = mapped_column(String(16), default='private')
     status: Mapped[str] = mapped_column(String(16), default='draft')
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

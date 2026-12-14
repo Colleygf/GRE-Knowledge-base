@@ -12,6 +12,7 @@ from app.main import app
 from app.models.error_analysis import AnalysisLabel, ErrorAnalysis
 from app.models.review import ReviewTask
 from test_error_analysis import analysis_case
+from test_knowledge_points import confirm, knowledge_case
 from test_practice import command, login, practice
 
 
@@ -31,6 +32,32 @@ class RecordingProvider:
         if self.change:
             self.change(data)
         return ModelReply(content=json.dumps(data, ensure_ascii=False), model='deepseek-test-model')
+
+
+async def test_linked_knowledge_evidence_is_hidden_after_source_deletion(knowledge_case):
+    client, headers, _, doc, _, point, path = knowledge_case
+    confirmation = await confirm(knowledge_case)
+    version_id = confirmation.json()['data']['id']
+    quote = point['quote']
+    provider = RecordingProvider(change=lambda data: data.update(
+        primary_tag_code='KNW_TEST', secondary_tag_codes=[],
+        evidence=[{'source': 'knowledge_1', 'quote': quote}]))
+    app.dependency_overrides[get_analysis_provider] = lambda: provider
+    response = await client.post(path + '/ai', headers=headers, json={'expected_current_id': version_id})
+    assert response.status_code == 200, response.text
+    candidate = response.json()['data']
+    evidence, = candidate['evidence_refs']
+    assert evidence['knowledge_point_id'] == point['id'] and evidence['quote'] == quote
+    assert provider.calls[0]['sources']['knowledge_1'] == quote
+    assert (await client.post(path + '/ai', headers=headers,
+                             json={'expected_current_id': version_id})).json()['data'] == candidate
+    assert len(provider.calls) == 1
+    assert (await client.delete('/api/v1/documents/' + doc['id'], headers=headers)).status_code == 204
+    history = (await client.get(path, headers=headers)).json()['data']['history']
+    hidden = next(item for item in history if item['id'] == candidate['id'])
+    assert not hidden['content_available']
+    assert hidden['evidence_refs'] == hidden['candidate_labels'] == []
+    assert hidden['comment'] is None
 
 
 @pytest.fixture

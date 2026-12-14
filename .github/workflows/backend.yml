@@ -30,12 +30,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -e ./backend
+      - run: python -m pip install -c backend/constraints.txt -e ./backend
       - name: Initialize PostgreSQL
         run: |
           psql -h 127.0.0.1 -U gre_app -d gre -v ON_ERROR_STOP=1 -f 01_schema.sql
           psql -h 127.0.0.1 -U gre_app -d gre -v ON_ERROR_STOP=1 -f backend/migrations/002_review_allocations.sql
-          psql -h 127.0.0.1 -U gre_app -d gre -v ON_ERROR_STOP=1 -f backend/migrations/003_document_parse_jobs.sql -f backend/migrations/004_management_delivery.sql -f backend/migrations/005_data_governance.sql -f backend/migrations/006_learning_preferences.sql -f backend/migrations/007_review_policy_snapshot.sql -f backend/migrations/008_question_difficulty.sql -f backend/migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre -v ON_ERROR_STOP=1 -f backend/migrations/003_document_parse_jobs.sql -f backend/migrations/004_management_delivery.sql -f backend/migrations/005_data_governance.sql -f backend/migrations/006_learning_preferences.sql -f backend/migrations/007_review_policy_snapshot.sql -f backend/migrations/008_question_difficulty.sql -f backend/migrations/009_document_labels.sql -f backend/migrations/010_qa_source_metadata.sql
       - name: Import original demo questions and vocabulary, then run tests
         working-directory: backend
         run: |
@@ -48,73 +48,73 @@ jobs:
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_review_test
-          psql -h 127.0.0.1 -U gre_app -d gre_review_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_review_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_REVIEW_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_review_test python -m pytest tests/test_review_flow.py
       - name: Verify AI candidate concurrency in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_ai_test
-          psql -h 127.0.0.1 -U gre_app -d gre_ai_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_ai_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_AI_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_ai_test python -m pytest tests/test_ai_postgres.py
       - name: Verify document Worker concurrency and deletion in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_document_test
-          psql -h 127.0.0.1 -U gre_app -d gre_document_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_document_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_DOCUMENT_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_document_test python -m pytest tests/test_document_postgres.py
       - name: Verify cited QA concurrency and source revocation in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_qa_test
-          psql -h 127.0.0.1 -U gre_app -d gre_qa_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_qa_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_QA_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_qa_test python -m pytest tests/test_qa_postgres.py
       - name: Verify vocabulary concurrency and source withdrawal in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_vocabulary_test
-          psql -h 127.0.0.1 -U gre_app -d gre_vocabulary_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_vocabulary_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_VOCABULARY_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_vocabulary_test python -m pytest tests/test_vocabulary_postgres.py
       - name: Verify vocabulary review concurrency and revocation in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_vocabulary_review_test
-          psql -h 127.0.0.1 -U gre_app -d gre_vocabulary_review_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_vocabulary_review_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_VOCABULARY_REVIEW_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_vocabulary_review_test python -m pytest tests/test_vocabulary_review_postgres.py
       - name: Verify knowledge links, atomic revisions and revocation in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_knowledge_test
-          psql -h 127.0.0.1 -U gre_app -d gre_knowledge_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_knowledge_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_KNOWLEDGE_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_knowledge_test python -m pytest tests/test_knowledge_postgres.py
       - name: Verify human moderation and durable quotas in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_management_test_ci
-          psql -h 127.0.0.1 -U gre_app -d gre_management_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_management_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_MANAGEMENT_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_management_test_ci python -m pytest tests/test_management_postgres.py
       - name: Verify private export, deletion and restore replay in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_governance_test_ci
-          psql -h 127.0.0.1 -U gre_app -d gre_governance_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_governance_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_GOVERNANCE_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_governance_test_ci GRE_GOVERNANCE_ADMIN_DATABASE_URL=postgresql://gre_app:ci-only@127.0.0.1:5432/gre python -m pytest tests/test_data_governance_postgres.py
       - name: Verify knowledge review concurrency and source revocation in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_knowledge_review_test_ci
-          psql -h 127.0.0.1 -U gre_app -d gre_knowledge_review_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_knowledge_review_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_KNOWLEDGE_REVIEW_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_knowledge_review_test_ci python -m pytest tests/test_knowledge_review_postgres.py
       - name: Verify public-scope cited QA revocation in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_qa_public_test_ci
-          psql -h 127.0.0.1 -U gre_app -d gre_qa_public_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_qa_public_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_QA_PUBLIC_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_qa_public_test_ci python -m pytest tests/test_qa_public_postgres.py
       - name: Verify lexical vector indexing and revocation in an empty database
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_vector_test_ci
-          psql -h 127.0.0.1 -U gre_app -d gre_vector_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_vector_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_VECTOR_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_vector_test_ci python -m pytest tests/test_vector_postgres.py
       - name: Verify backup-first incremental upgrade preserves old column values
         working-directory: backend
@@ -126,7 +126,7 @@ jobs:
         working-directory: backend
         run: |
           createdb -h 127.0.0.1 -U gre_app gre_deletion_race_test_ci
-          psql -h 127.0.0.1 -U gre_app -d gre_deletion_race_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql
+          psql -h 127.0.0.1 -U gre_app -d gre_deletion_race_test_ci -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql -f migrations/004_management_delivery.sql -f migrations/005_data_governance.sql -f migrations/006_learning_preferences.sql -f migrations/007_review_policy_snapshot.sql -f migrations/008_question_difficulty.sql -f migrations/009_document_labels.sql -f migrations/010_qa_source_metadata.sql
           GRE_DELETION_RACE_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_deletion_race_test_ci python -m pytest tests/test_deletion_race_postgres.py
       - name: Verify HTTP startup and database readiness
         working-directory: backend

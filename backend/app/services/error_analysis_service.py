@@ -1,12 +1,15 @@
 from collections import defaultdict
+from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.errors import AppError
 from app.core.time import ensure_aware, utcnow
 from app.models.error_analysis import AnalysisLabel, ErrorAnalysis, ErrorTag
 from app.models.practice import AttemptRecord
-from app.models.knowledge import ErrorKnowledge
+from app.models.review import ReviewTask
+from app.models.knowledge import ErrorKnowledge, KnowledgePoint
+from app.repositories.knowledge_repo import KnowledgeRepository
 from app.services.knowledge_service import KnowledgeService
 from app.repositories.user_lock import lock_active_user
 
@@ -40,8 +43,9 @@ class ErrorAnalysisService:
             'primary_tag_code': next((code for code, primary in labels if primary), None),
             'secondary_tag_codes': sorted(code for code, primary in labels if not primary),
             'comment': version.comment,
+            'disposition_reason': version.disposition_reason,
             'candidate_labels': version.candidate_labels,
-            'evidence_refs': version.evidence_refs,
+            'evidence_refs': [item for item in version.evidence_refs if 'knowledge_context' not in item],
             'model_version': version.model_version, 'prompt_version': version.prompt_version,
             'confirmed_at': ensure_aware(version.confirmed_at) if version.confirmed_at else None,
             'source': 'manual' if version.model_version == 'manual' else 'ai',
@@ -61,9 +65,29 @@ class ErrorAnalysisService:
             for analysis_id, code, primary in rows:
                 labels[analysis_id].append((code, primary))
         links = await KnowledgeService(self.db).links(user_id, [version.id for version in versions])
-        history = [{**self.serialize(version, labels[version.id]), 'knowledge_links':links[version.id]} for version in versions]
+        contexts = {version.id: self.knowledge_context(version) for version in versions}
+        point_ids = set().union(*contexts.values())
+        visible = {str(row[0].id) for row in await self.visible_knowledge(user_id, point_ids)}
+        history = []
+        for version in versions:
+            item = {**self.serialize(version, labels[version.id]), 'knowledge_links': links[version.id]}
+            if not contexts[version.id] <= visible:
+                item.update(candidate_labels=[], evidence_refs=[], comment=None, content_available=False)
+            history.append(item)
         return {'current': next((item for item in history if item['is_current']), None),
                 'history': history}
+
+    @staticmethod
+    def knowledge_context(version):
+        return {point_id for item in version.evidence_refs for point_id in item.get('knowledge_context', [])}
+
+    async def visible_knowledge(self, user_id, point_ids):
+        if not point_ids:
+            return []
+        repo = KnowledgeRepository(self.db)
+        return (await self.db.execute(repo.current(repo.visible(user_id)).where(
+            KnowledgePoint.id.in_([UUID(str(key)) for key in point_ids]), KnowledgePoint.active
+        ).order_by(KnowledgePoint.id).execution_options(populate_existing=True))).all()
 
     async def confirm(self, user_id, attempt_id, command):
         await lock_active_user(self.db, user_id)
@@ -101,3 +125,23 @@ class ErrorAnalysisService:
         # Re-read source permissions after commit; don't echo a source withdrawn in the meantime.
         links = await KnowledgeService(self.db).links(user_id, [version.id])
         return {**self.serialize(version, labels), 'knowledge_links':links[version.id]}
+
+    async def change_disposition(self, user_id, attempt_id, analysis_id, *, reject, reason=None):
+        await lock_active_user(self.db, user_id)
+        await self.owned_attempt(user_id, attempt_id, lock=True)
+        version = await self.db.scalar(select(ErrorAnalysis).where(
+            ErrorAnalysis.id == analysis_id, ErrorAnalysis.attempt_id == attempt_id,
+            ErrorAnalysis.user_id == user_id))
+        if version is None:
+            raise AppError('ANALYSIS_NOT_FOUND', '错因记录不存在或无权访问', 404)
+        if reject and version.status == 'pending' and version.model_version != 'manual':
+            version.status = 'rejected'
+        elif not reject and version.status == 'confirmed' and version.is_current:
+            version.is_current = False
+            await self.db.execute(update(ReviewTask).where(
+                ReviewTask.user_id == user_id, ReviewTask.analysis_id == analysis_id,
+                ReviewTask.status == 'pending').values(status='paused'))
+        else:
+            raise AppError('ANALYSIS_VERSION_CONFLICT', '错因状态已更新，请刷新后重试', 409)
+        version.disposition_reason = reason
+        await self.db.commit()

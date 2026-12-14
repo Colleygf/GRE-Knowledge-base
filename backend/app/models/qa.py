@@ -40,6 +40,8 @@ class QAScope(Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey('user_profile.id'))
     qa_id: Mapped[UUID] = mapped_column()
     document_version_id: Mapped[UUID] = mapped_column(ForeignKey('document_version.id'))
+    source_title: Mapped[str | None] = mapped_column(Text)
+    source_ref: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

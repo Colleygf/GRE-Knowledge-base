@@ -134,6 +134,26 @@ async def test_new_version_does_not_change_history(practice):
     assert (await client.post('/api/v1/attempts', headers=headers, json=command())).status_code == 404
 
 
+async def test_bookmark_review_mark_is_private_and_idempotent(practice):
+    client, headers, _ = practice
+    other = await login(client, 'other_bookmarker')
+    path = '/api/v1/questions/' + str(demo_id('TC01')) + '/bookmark'
+    assert (await client.put(path + '/reviewed', headers=headers)).status_code == 404
+    assert (await client.post(path, headers=headers)).status_code == 204
+    marked = await client.put(path + '/reviewed', headers=headers)
+    assert marked.status_code == 200, marked.text
+    assert marked.json()['data']['reviewed_at']
+    assert (await client.put(path + '/reviewed', headers=headers)).json()['data'] == marked.json()['data']
+    assert (await client.put(path + '/reviewed', headers=other)).status_code == 404
+    saved = (await client.get('/api/v1/questions?bookmarked=true', headers=headers)).json()['data'][0]
+    assert saved['reviewed_at'] == marked.json()['data']['reviewed_at']
+    assert saved['source_ref'] and 'answer_key' not in saved
+    assert (await client.delete(path, headers=headers)).status_code == 204
+    assert (await client.post(path, headers=headers)).status_code == 204
+    saved = (await client.get('/api/v1/questions?bookmarked=true', headers=headers)).json()['data'][0]
+    assert saved['reviewed_at'] is None
+
+
 @pytest.mark.asyncio
 async def test_unpublished_private_and_inactive_questions_blocked(practice):
     client, headers, factory = practice

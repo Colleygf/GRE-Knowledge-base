@@ -9,7 +9,7 @@ function add(parent, tag, text = '') {
 
 export function mountAIAnalysis(root, { path, tags, data, onUse, onStored, onConflict }) {
   add(root, 'h4', 'AI错因建议');
-  add(root, 'p', '点击后将本题、作答理由和标准解析发送给DeepSeek。AI仅提供候选，请核对原文后手动确认。');
+  add(root, 'p', '点击后将本题、作答理由、标准解析和最多三个可访问的关联知识片段发送给 DeepSeek。请核对候选原文后手动确认。');
   const request = add(root, 'button', '获取AI建议（DeepSeek）');
   request.type = 'button';
   request.className = 'secondary';
@@ -18,7 +18,8 @@ export function mountAIAnalysis(root, { path, tags, data, onUse, onStored, onCon
   const card = add(root, 'div');
   const names = new Map(tags.map(tag => [tag.code, tag.name]));
   const sourceNames = { stem: '题干', reasoning: '作答理由', explanation: '标准解析' };
-  let candidate = data.history.find(version => version.source === 'ai' && version.status === 'pending');
+  let candidate = data.history.find(version => version.source === 'ai' && version.status === 'pending'
+    && version.content_available !== false);
 
   function show() {
     card.replaceChildren();
@@ -29,7 +30,7 @@ export function mountAIAnalysis(root, { path, tags, data, onUse, onStored, onCon
       `建议次因：${candidate.candidate_labels.slice(1).map(code => names.get(code) || code).join('、')}`);
     add(card, 'p', candidate.comment);
     for (const evidence of candidate.evidence_refs) {
-      add(card, 'small', `原文依据 · ${sourceNames[evidence.source] || evidence.source}`);
+      add(card, 'small', `原文依据 · ${sourceNames[evidence.source] || '关联知识片段'}`);
       const quote = add(card, 'blockquote', evidence.quote);
       quote.style.overflowWrap = 'anywhere';
     }

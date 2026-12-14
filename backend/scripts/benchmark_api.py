@@ -41,7 +41,7 @@ async def initialize(url,seed,storage):
     try:
         count=await db.fetchval("SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")
         if count:raise ValueError('Benchmark refuses any nonempty database; choose a new _test_ database')
-        for path in [ROOT/'01_schema.sql']+sorted((BACKEND/'migrations').glob('00[2-9]*.sql')):
+        for path in [ROOT/'01_schema.sql']+sorted((BACKEND/'migrations').glob('[0-9][0-9][0-9]_*.sql')):
             await db.execute(path.read_text(encoding='utf-8-sig'))
         await db.execute('SET search_path=gre,public')
         stamp=datetime.now(UTC);day=stamp.astimezone(__import__('zoneinfo').ZoneInfo('Asia/Shanghai')).date()

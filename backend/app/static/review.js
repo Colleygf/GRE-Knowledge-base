@@ -31,6 +31,13 @@ export async function loadReview(generate = false) {
 }
 
 function renderTask(root, task) {
+  if (task.status === 'paused') {
+    const box = add(root, 'article');
+    box.className = 'panel';
+    add(box, 'h3', '复习任务已暂停');
+    add(box, 'p', `到期 ${task.due_date} · ${task.reason}`);
+    return;
+  }
   if (task.kind === 'knowledge') { renderKnowledgeReview(root, task); return; }
   if (task.kind === 'vocabulary') {
     renderVocabularyReview(root, task);

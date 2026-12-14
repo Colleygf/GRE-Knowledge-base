@@ -52,3 +52,10 @@ async def bookmark(question_id: UUID, user: UserProfile = Depends(get_current_us
 async def remove_bookmark(question_id: UUID, user: UserProfile = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     await PracticeService(db).bookmark(user.id, question_id, False)
     return Response(status_code=204)
+
+
+@router.put('/questions/{question_id}/bookmark/reviewed')
+async def mark_bookmark_reviewed(question_id: UUID, request: Request,
+                                 user: UserProfile = Depends(get_current_user),
+                                 db: AsyncSession = Depends(get_db)):
+    return envelope(request, await PracticeService(db).mark_bookmark_reviewed(user.id, question_id))

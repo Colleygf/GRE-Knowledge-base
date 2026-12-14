@@ -111,6 +111,7 @@ class DocumentService:
         jobs = {job.version_id: job for job in await self.db.scalars(select(DocumentParseJob).where(
             DocumentParseJob.version_id.in_([version.id for version in versions])))}
         return {'id': doc.id, 'title': doc.title, 'source_ref': doc.source_ref,
+            'metadata_history': doc.metadata_history or [self.metadata_snapshot(doc, 1, doc.created_at)],
             'visibility': doc.visibility, 'status': doc.status,
             'version': current.version if current else None,
             'format': current.format if current else (versions[0].format if versions else None),
@@ -132,8 +133,14 @@ class DocumentService:
         doc = await self.owned(document_id, user_id, lock=True)
         path = None
         try:
+            changed_at = utcnow()
+            changed_metadata = (doc.title, doc.source_ref) != (cmd.title, cmd.source_ref)
+            if changed_metadata:
+                previous = doc.metadata_history or [self.metadata_snapshot(doc, 1, doc.updated_at)]
             doc.title, doc.source_ref = cmd.title, cmd.source_ref
-            doc.updated_at = utcnow()
+            doc.updated_at = changed_at
+            if changed_metadata:
+                doc.metadata_history = [*previous, self.metadata_snapshot(doc, len(previous) + 1, changed_at)]
             if cmd.content is not None:
                 raw = cmd.content.encode('utf-8')
                 text = self.decode(raw)
@@ -147,6 +154,11 @@ class DocumentService:
             raise
         return await self.detail(document_id, user_id)
 
+    @staticmethod
+    def metadata_snapshot(doc, revision, changed_at):
+        return {'revision': revision, 'title': doc.title, 'source_ref': doc.source_ref,
+                'changed_at': changed_at.isoformat()}
+
     async def delete(self, document_id, user_id):
         # Revocation must remain possible while this user's model request is pending.
         # This path only erases data, takes the source lock, and never creates user rows.
@@ -157,6 +169,7 @@ class DocumentService:
         if doc is None:
             raise AppError('DOCUMENT_NOT_FOUND', '资料不存在或无权访问', 404)
         doc.status = 'deleted'
+        doc.metadata_history = []
         await self.db.execute(delete(DocumentLabels).where(DocumentLabels.document_id == doc.id))
         versions = await self.repo.versions(doc.id)
         # Revoke every read path before cleaning original files; keep row IDs for references.

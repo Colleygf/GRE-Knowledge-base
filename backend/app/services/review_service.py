@@ -1,22 +1,25 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 
 from app.core.errors import AppError
 from app.core.time import ensure_aware
 from app.models.error_analysis import ErrorAnalysis
 from app.models.practice import AttemptRecord, QuestionVersion
+from app.models.knowledge import ErrorKnowledge, KnowledgePoint
+from app.models.management import QuestionKnowledge
 from app.models.review import ReviewAllocation, ReviewPlan, ReviewResult, ReviewTask
 from app.models.user import UserProfile
 from app.repositories.user_lock import lock_active_user
 from app.models.vocabulary import VocabularyEntry
 from app.repositories.practice_repo import PracticeRepository
+from app.repositories.knowledge_repo import KnowledgeRepository
 from app.services.grading_service import GradingService
 from app.services.practice_service import PracticeService
 from app.services.review_schedule import ReviewCandidate, business_date, due_candidates, first_due, next_review
 from app.services.vocabulary_review_service import VocabularyReviewService
 from app.services.knowledge_review_service import KnowledgeReviewService
 from app.services.runtime_policy_service import RuntimePolicyService
-from app.models.knowledge import KnowledgePoint
 
 
 class ReviewService:
@@ -109,8 +112,16 @@ class ReviewService:
         user_id = plan.user_id
         available = self.questions.visible_versions().with_only_columns(
             QuestionVersion.id, maintain_column_froms=True)
-        rows = await self.db.execute(select(ReviewTask, QuestionVersion.question_id, ReviewResult).join(
+        original_version = aliased(QuestionVersion)
+        rows = await self.db.execute(select(
+            ReviewTask, func.coalesce(original_version.question_id, QuestionVersion.question_id), ReviewResult
+        ).join(
             QuestionVersion, QuestionVersion.id == ReviewTask.question_version_id
+        ).outerjoin(ErrorAnalysis, (ErrorAnalysis.id == ReviewTask.analysis_id) &
+                    (ErrorAnalysis.user_id == ReviewTask.user_id)
+        ).outerjoin(AttemptRecord, (AttemptRecord.id == ErrorAnalysis.attempt_id) &
+                    (AttemptRecord.user_id == ReviewTask.user_id)
+        ).outerjoin(original_version, original_version.id == AttemptRecord.question_version_id
         ).outerjoin(ReviewResult, ReviewResult.task_id == ReviewTask.id).where(
             ReviewTask.user_id == user_id
         ).order_by(ReviewResult.completed_date.desc(), ReviewResult.created_at.desc(), ReviewTask.id))
@@ -121,7 +132,12 @@ class ReviewService:
             if result is not None:
                 latest.setdefault(question_id, (task, result))
         visible = set(await self.db.scalars(available))
-        candidates = [ReviewCandidate(question_id, task.due_date, True)
+        failures = dict((await self.db.execute(select(
+            QuestionVersion.question_id, func.count()
+        ).join(AttemptRecord, AttemptRecord.question_version_id == QuestionVersion.id).where(
+            AttemptRecord.user_id == user_id, AttemptRecord.is_correct.is_(False)
+        ).group_by(QuestionVersion.question_id))).all())
+        candidates = [ReviewCandidate(question_id, task.due_date, True, failures.get(question_id, 0))
                       for question_id, task in pending.items() if task.question_version_id in visible]
 
         analyses = await self.db.execute(select(ErrorAnalysis, QuestionVersion).join(
@@ -138,7 +154,7 @@ class ReviewService:
             sources[question_id] = (analysis, version)
             previous = latest.get(question_id)
             due = previous[1].next_due if previous else first_due(analysis.confirmed_at)
-            candidates.append(ReviewCandidate(question_id, due, False))
+            candidates.append(ReviewCandidate(question_id, due, False, failures.get(question_id, 0)))
 
         # One quota and one snapshot for both kinds. Existing daily plans are never refilled.
         vocabulary_service = VocabularyReviewService(self.db, self.now)
@@ -149,7 +165,11 @@ class ReviewService:
                  for candidate in due_candidates(candidates, self.date, plan.daily_limit, False)]
         queue.extend(('vocabulary', candidate, candidate.entry_id) for candidate in vocabulary_due)
         queue.extend(('knowledge', candidate, candidate.point_id) for candidate in knowledge_due)
-        queue.sort(key=lambda item: (not item[1].pending, item[1].due_date, item[0], item[2]))
+        queue.sort(key=lambda item: (not item[1].pending, item[1].due_date, item[0],
+                                    -getattr(item[1], 'error_count', 0), item[2]))
+        scheduled_questions = {
+            task.question_version_id for task in pending.values()
+        } | {version.id for _, version in sources.values()}
         for kind, candidate, _ in queue[:plan.daily_limit]:
             if kind in ('vocabulary', 'knowledge'):
                 service = vocabulary_service if kind == 'vocabulary' else knowledge_service
@@ -161,15 +181,37 @@ class ReviewService:
                 analysis, version = sources[candidate.question_id]
                 previous = latest.get(candidate.question_id)
                 streak = previous[0].success_streak + 1 if previous and previous[1].success else 0
+                alternative = await self.alternative_version(user_id, analysis.id, version.question_id,
+                                                             scheduled_questions)
+                if alternative is not None:
+                    scheduled_questions.add(alternative)
                 task = ReviewTask(
-                    user_id=user_id, plan_id=plan.id, question_version_id=version.id,
+                    user_id=user_id, plan_id=plan.id, question_version_id=alternative or version.id,
                     analysis_id=analysis.id, due_date=candidate.due_date, success_streak=streak,
-                    reason='根据已确认的错因安排复习', created_at=self.now,
+                    reason='练习同一知识点的另一道已审核题目' if alternative else '根据已确认的错因安排复习',
+                    created_at=self.now,
                     intervals_snapshot=await RuntimePolicyService(self.db).get('review_intervals'),
                     dedup_key=f'{self.date}:question:{candidate.question_id}')
                 self.db.add(task)
                 await self.db.flush()
             self.db.add(ReviewAllocation(user_id=user_id, plan_id=plan.id, task_id=task.id))
+
+    async def alternative_version(self, user_id, analysis_id, original_question_id, excluded_versions):
+        knowledge = KnowledgeRepository(self.db)
+        points = knowledge.current(knowledge.visible(user_id)).with_only_columns(
+            KnowledgePoint.id, maintain_column_froms=True).join(
+            ErrorKnowledge, ErrorKnowledge.knowledge_point_id == KnowledgePoint.id
+        ).where(ErrorKnowledge.analysis_id == analysis_id, ErrorKnowledge.user_id == user_id,
+                KnowledgePoint.active)
+        excluded_questions = select(QuestionVersion.question_id).where(
+            QuestionVersion.id.in_(excluded_versions))
+        matches = self.questions.available().with_only_columns(
+            QuestionVersion.id, maintain_column_froms=True).join(
+            QuestionKnowledge, QuestionKnowledge.question_version_id == QuestionVersion.id
+        ).where(QuestionKnowledge.knowledge_point_id.in_(points),
+                QuestionVersion.question_id != original_question_id,
+                QuestionVersion.question_id.not_in(excluded_questions))
+        return await self.db.scalar(matches.order_by(QuestionVersion.question_id, QuestionVersion.id).limit(1))
 
     async def owned_task(self, user_id, task_id):
         task = await self.db.scalar(select(ReviewTask).where(

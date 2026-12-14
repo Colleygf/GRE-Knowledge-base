@@ -50,7 +50,9 @@
             <section class="panel"><h2>选择题目</h2><label for="question-type">题型</label><select id="question-type"><option value="">全部题型</option><option value="TC">TC 文本填空</option><option value="SE">SE 句子等价</option></select><label class="check-label"><input type="checkbox" id="only-bookmarks">只看我的收藏</label><div id="question-list" class="question-list"></div><button id="more-questions" class="secondary" hidden>加载更多题目</button></section>
             <section class="panel"><div id="question-empty" class="empty">从左侧选择一道题，开始练习。</div><div id="question-workspace" hidden>
               <div class="panel-heading"><span id="question-badge" class="badge"></span><button id="bookmark-current" class="secondary" type="button">收藏题目</button></div>
-              <h2 id="question-title"></h2><p id="question-stem" class="english-stem" lang="en"></p><p id="selection-hint" class="muted"></p>
+              <h2 id="question-title"></h2><p id="question-source" class="muted"></p>
+              <div class="actions"><button id="bookmark-reviewed" class="secondary" type="button" hidden>标记已复习</button><span id="bookmark-review-date"></span></div>
+              <p id="question-stem" class="english-stem" lang="en"></p><p id="selection-hint" class="muted"></p>
               <form id="answer-form"><div id="answer-options"></div><label for="attempt-reasoning">我的作答理由（可选）</label><textarea id="attempt-reasoning" maxlength="4000" placeholder="例如：Although提示反差，主句对情节的评价是负面的。"></textarea><label for="attempt-confidence">信心程度</label><select id="attempt-confidence"><option value="high">有把握</option><option value="medium" selected>有点犹豫</option><option value="low">不确定</option></select><div class="actions"><button id="submit-attempt" type="submit">提交并查看解析</button></div></form>
               <div id="practice-result" aria-live="polite"></div><div class="actions"><button id="restart-question" class="secondary" type="button">重新开始本题</button></div>
             </div></section>

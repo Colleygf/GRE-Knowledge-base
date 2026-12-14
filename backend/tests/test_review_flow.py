@@ -11,13 +11,16 @@ from app.demo_questions import demo_id
 from app.main import app
 from app.models.error_analysis import ErrorAnalysis, ErrorTag
 from app.models.practice import QuestionVersion
+from app.models.document import KnowledgeChunk
+from app.models.knowledge import KnowledgePoint
+from app.models.management import QuestionKnowledge
 from test_practice import command, login, practice
 
 
 @pytest.fixture
-async def test_engine(test_engine):
+async def test_engine(test_engine, request):
     url = os.environ.get('GRE_REVIEW_TEST_DATABASE_URL')
-    if not url:
+    if not url or request.node.name != 'test_review_carryover_pause_completion_and_report':
         yield test_engine
         return
     engine = create_async_engine(url, connect_args={'server_settings': {'search_path': 'gre,public'}})
@@ -124,3 +127,54 @@ async def test_review_carryover_pause_completion_and_report(practice):
     assert report_data['review_assigned_count'] == 2 and report_data['review_completed_count'] == 1
     assert report_data['review_completion_rate'] == 0.5
     assert (await client.get('/api/v1/stats/overview', headers=other)).json()['data']['first_accuracy'] is None
+
+
+async def test_due_review_prefers_repeated_errors_and_uses_approved_alternative(practice):
+    client, headers, factory = practice
+    async with factory() as db:
+        original = await db.get(QuestionVersion, demo_id('TC01:1'))
+        chunk = KnowledgeChunk(document_version_id=original.document_version_id,
+            content='原创知识点用于复习匹配。', locator={'paragraph': 1}, index_status='ready')
+        db.add_all([chunk, ErrorTag(code='REVIEW_TEST', name='复习测试标签')])
+        await db.flush()
+        point = KnowledgePoint(chunk_id=chunk.id, name='复习知识点', description='用于匹配已审核练习。')
+        db.add(point)
+        await db.flush()
+        point_id = str(point.id)
+        db.add(QuestionKnowledge(question_version_id=demo_id('TC03:1'), knowledge_point_id=point.id))
+        await db.commit()
+
+    for index, code in enumerate(('TC01', 'TC01', 'TC02')):
+        answer = await client.post('/api/v1/attempts', headers=headers,
+                                   json=command(code, [1] if code == 'TC01' else [0]))
+        assert answer.status_code == 200 and not answer.json()['data']['is_correct']
+        if index == 0:
+            continue
+        attempt_id = answer.json()['data']['id']
+        confirmed = await client.post(f'/api/v1/attempts/{attempt_id}/analyses/manual', headers=headers,
+            json={'primary_tag_code': 'REVIEW_TEST', 'expected_current_id': None,
+                  'knowledge_links': [{'knowledge_point_id': point_id, 'reason': '相同知识点'}]})
+        assert confirmed.status_code == 201, confirmed.text
+        if code == 'TC01':
+            preferred = confirmed.json()['data']['id']
+            preferred_attempt_id = attempt_id
+    now = utcnow()
+    async with factory() as db:
+        await db.execute(update(ErrorAnalysis).values(confirmed_at=now - timedelta(days=1)))
+        await db.commit()
+    app.dependency_overrides[utcnow] = lambda: now
+    assert (await client.patch('/api/v1/profile', headers=headers, json={'daily_limit': 2})).status_code == 200
+    plan = await client.post('/api/v1/review/plans/generate', headers=headers)
+    assert plan.status_code == 200, plan.text
+    allocation = plan.json()['data']['tasks']
+    assert len(allocation) == 2
+    task, = [row for row in allocation if row['kind'] == 'question']
+    assert task['analysis_id'] == preferred
+    assert task['question_version_id'] == str(demo_id('TC03:1'))
+    assert 'answer_key' not in task['question']
+    revoke_path = f"/api/v1/attempts/{preferred_attempt_id}/analyses/{preferred}/revoke"
+    assert (await client.post(revoke_path, headers=headers)).status_code == 204
+    after = (await client.get('/api/v1/review/today', headers=headers)).json()['data']
+    updated = next(row for row in after['tasks'] if row['id'] == task['id'])
+    assert updated['status'] == 'paused' and updated['question'] is None
+    assert after['assigned_count'] == plan.json()['data']['assigned_count']

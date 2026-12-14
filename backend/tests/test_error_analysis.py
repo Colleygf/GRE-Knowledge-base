@@ -87,3 +87,21 @@ async def test_candidate_history_is_not_promoted_by_manual_confirmation(analysis
     assert result.status_code == 201 and result.json()['data']['version'] == 3
     after = (await client.get(path, headers=headers)).json()['data']
     assert after['history'][1:] == before['history']
+
+    other = await login(client, 'other_reviewer')
+    candidate = before['history'][-1]
+    reject_path = f"{path}/{candidate['id']}/reject"
+    assert (await client.post(reject_path, headers=other)).status_code == 404
+    assert (await client.post(reject_path, headers=headers, json={'reason': '证据不足'})).status_code == 204
+    assert (await client.post(reject_path, headers=headers)).status_code == 409
+    current = after['current']
+    revoke_path = f"{path}/{current['id']}/revoke"
+    assert (await client.post(revoke_path, headers=headers)).status_code == 204
+    assert (await client.post(revoke_path, headers=headers)).status_code == 409
+    history = (await client.get(path, headers=headers)).json()['data']
+    assert history['current'] is None
+    assert history['history'][0] == {**current, 'is_current': False}
+    assert history['history'][-1] == {**candidate, 'status': 'rejected', 'disposition_reason': '证据不足'}
+    new = await client.post(path + '/manual', headers=headers, json={
+        'primary_tag_code': 'E04', 'expected_current_id': None})
+    assert new.status_code == 201 and new.json()['data']['version'] == 4

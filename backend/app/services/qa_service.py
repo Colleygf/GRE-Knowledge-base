@@ -32,6 +32,11 @@ class QAService:
         if record.status == 'completed' and not rows:
             available = False
         scoped_versions = {version.id for version, _ in scopes}
+        metadata = {
+            scope.document_version_id: (scope.source_title, scope.source_ref)
+            for scope in await self.db.scalars(select(QAScope).where(
+                QAScope.qa_id == record.id, QAScope.user_id == record.user_id))
+        }
         citations = []
         for citation, chunk, version, doc in rows:
             locator = citation.locator
@@ -42,15 +47,18 @@ class QAService:
                      and type(start) is int and type(end) is int and 0 <= start < end <= len(chunk.content)
                      and chunk.content[start:end] == quote)
             available = available and valid
+            title, source_ref = metadata.get(version.id, (None, None))
             citations.append({'ordinal': citation.ordinal, 'chunk_id': chunk.id, 'document_id': doc.id,
-                'document_version_id': version.id, 'title': doc.title, 'version': version.version,
+                'document_version_id': version.id, 'title': title or doc.title,
+                'source_ref': source_ref if source_ref is not None else doc.source_ref, 'version': version.version,
                 'format': version.format, 'locator': locator, 'quote': quote})
         return {'id': record.id, 'question': record.question, 'status': record.status,
             'answer': record.answer if available else None,
             'content_available': available, 'unavailable_reason': None if available else 'SOURCE_UNAVAILABLE',
             'citations': citations if available else [],
             'scopes': [{'document_id': doc.id, 'document_version_id': version.id,
-                        'title': doc.title, 'version': version.version} for version, doc in scopes] if available else [],
+                        'title': metadata.get(version.id, (None, None))[0] or doc.title,
+                        'version': version.version} for version, doc in scopes] if available else [],
             'model_version': record.model_version, 'prompt_version': record.prompt_version,
             'latency_ms': record.latency_ms, 'token_usage': record.token_usage,
             'retrieval_mode': 'keyword', 'created_at': ensure_aware(record.created_at)}
@@ -142,8 +150,9 @@ class QAService:
                           prompt_version=QA_PROMPT_VERSION, status='pending')
         self.db.add(record)
         await self.db.flush()
-        self.db.add_all([QAScope(user_id=user_id, qa_id=record.id, document_version_id=version.id)
-                         for version, _ in versions])
+        self.db.add_all([QAScope(user_id=user_id, qa_id=record.id, document_version_id=version.id,
+                                source_title=doc.title, source_ref=doc.source_ref)
+                         for version, doc in versions])
         chunks = await self.repo.retrieve([version.id for version, _ in versions], command.question)
         sources = {f'S{index}': chunk for index, chunk in enumerate(chunks, 1)}
         citations = []

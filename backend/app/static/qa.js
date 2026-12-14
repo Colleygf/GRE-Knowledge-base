@@ -66,6 +66,7 @@ function show(record) {
   for (const citation of record.citations) {
     const box = add(root, 'article');
     add(box, 'h4', `[${citation.ordinal}] ${citation.title} · V${citation.version}`);
+    if (citation.source_ref) add(box, 'p', citation.source_ref);
     add(box, 'small', locatorText(citation.locator));
     const quote = add(box, 'blockquote', citation.quote);
     quote.style.overflowWrap = 'anywhere';

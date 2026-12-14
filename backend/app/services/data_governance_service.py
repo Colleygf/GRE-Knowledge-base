@@ -115,6 +115,32 @@ class DataGovernanceService:
                 object_ref={'scope': 'personal_account'}, result='success', before_after_summary={},
                 request_id=request_id[:100], retention_until=utcnow() + timedelta(days=90), created_at=utcnow()))
 
+    async def redact_revoked_model_content(self, user_id, tables):
+        from app.models.qa import QARecord
+        from app.services.error_analysis_service import ErrorAnalysisService
+        from app.services.qa_service import QAService
+
+        records = await self.db.scalars(select(QARecord).where(QARecord.user_id == user_id))
+        qa = QAService(self.db)
+        revoked = {record.id for record in records if not (await qa.serialize(record))['content_available']}
+        for record in tables.get('qa_record', []):
+            if record['id'] in revoked:
+                record['answer'] = None
+        for name in ('qa_scope', 'qa_citation'):
+            if name in tables:
+                tables[name] = [row for row in tables[name] if row['qa_id'] not in revoked]
+
+        analyses = tables.get('error_analysis', [])
+        contexts = {row['id']: {point_id for item in row['evidence_refs']
+                    for point_id in item.get('knowledge_context', [])} for row in analyses}
+        points = set().union(*contexts.values())
+        accessible = {str(row[0].id) for row in await ErrorAnalysisService(self.db).visible_knowledge(user_id, points)}
+        for row in analyses:
+            if not contexts[row['id']] <= accessible:
+                row.update(candidate_labels=[], evidence_refs=[], comment=None)
+            else:
+                row['evidence_refs'] = [item for item in row['evidence_refs'] if 'knowledge_context' not in item]
+
     async def export(self, user_id, password, request_id):
         journal = DeletionJournal()
         await self.reauthenticate(user_id, password)
@@ -142,6 +168,7 @@ class DataGovernanceService:
             columns = [c for c in table.c if c.name not in forbidden]
             rows = (await self.db.execute(select(*columns).where(criterion))).mappings().all()
             data['tables'][name] = [dict(row) for row in rows]
+        await self.redact_revoked_model_content(user_id, data['tables'])
         job = DataJob(id=uuid4(), user_id=user_id, kind='export', status='completed',
                       expires_at=utcnow() + timedelta(minutes=15), completed_at=utcnow())
         exports = journal.root / 'exports'
@@ -278,7 +305,10 @@ class DataGovernanceService:
         parse_jobs = tables.get('document_parse_job')
         if parse_jobs is not None:
             await self.db.execute(delete(parse_jobs).where(parse_jobs.c.version_id.in_(vids)))
-        await self.db.execute(update(docs).where(docs.c.owner_id == user_id).values(title='[deleted]', source_ref='', license_note=None, status='deleted', visibility='private'))
+        tombstone = dict(title='[deleted]', source_ref='', license_note=None, status='deleted', visibility='private')
+        if 'metadata_history' in docs.c:
+            tombstone['metadata_history'] = []
+        await self.db.execute(update(docs).where(docs.c.owner_id == user_id).values(**tombstone))
         audits = tables.get('audit_event')
         if audits is not None:
             await self.db.execute(update(audits).where(audits.c.actor_id == user_id).values(actor_id=None, object_ref={}, before_after_summary={}))

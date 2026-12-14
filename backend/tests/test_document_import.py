@@ -19,7 +19,7 @@ from app.services.document_parse_service import DocumentParseService, extract_in
 from test_documents import account, upload
 
 
-def pdf_bytes(text='Although signals contrast.', encrypted=False, blank=False):
+def pdf_bytes(text='Although signals contrast.', encrypted=False, blank=False, pages=1):
     writer = PdfWriter()
     page = writer.add_blank_page(width=612, height=792)
     if not blank:
@@ -31,6 +31,8 @@ def pdf_bytes(text='Although signals contrast.', encrypted=False, blank=False):
         safe = text.replace('\\','\\\\').replace('(','\\(').replace(')','\\)')
         stream.set_data(f'BT /F1 12 Tf 40 740 Td ({safe}) Tj ET'.encode('ascii'))
         page[NameObject('/Contents')] = writer._add_object(stream)
+    for _ in range(pages - 1):
+        writer.add_page(page)
     if encrypted:
         writer.encrypt('test-only')
     output = io.BytesIO()
@@ -63,6 +65,13 @@ def test_real_pdf_and_docx_extract_with_locators():
     assert chunks[0]['locator']['paragraph'] == 1
     assert chunks[1]['locator']['table'] == 1 and chunks[2]['locator']['cell'] == 2
     assert chunks[0]['locator']['end'] == len(chunks[0]['content'])
+
+
+def test_pdf_page_limit():
+    chunks = extract(pdf_bytes(pages=100), 'pdf')
+    assert len(chunks) == 100 and chunks[-1]['locator']['page'] == 100
+    with pytest.raises(ParseFailure, match='100页'):
+        extract(pdf_bytes(pages=101), 'pdf')
 
 
 @pytest.mark.parametrize('raw,kind', [(pdf_bytes(encrypted=True),'pdf'),

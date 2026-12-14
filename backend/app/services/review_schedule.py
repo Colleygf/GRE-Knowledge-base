@@ -14,6 +14,7 @@ class ReviewCandidate:
     question_id: UUID
     due_date: date
     pending: bool
+    error_count: int = 0
 
 
 def business_date(now: datetime) -> date:
@@ -37,7 +38,8 @@ def due_candidates(
         return []
     eligible = sorted(
         (candidate for candidate in candidates if candidate.due_date <= today),
-        key=lambda candidate: (not candidate.pending, candidate.due_date, candidate.question_id),
+        key=lambda candidate: (not candidate.pending, candidate.due_date,
+                               -candidate.error_count, candidate.question_id),
     )
     unique = {}
     for candidate in eligible:

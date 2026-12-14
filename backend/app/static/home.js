@@ -13,6 +13,7 @@ import { mountLabels } from './document-labels.js';
 
 const $ = id => document.getElementById(id);
 let selected = null;
+let selectedText = '';
 let documents = [];
 let page = 1;
 let selectedFormat = 'txt';
@@ -105,6 +106,14 @@ async function openDoc(id) {
   $('detail').className = '';
   text($('detail'), 'p', `${doc.version ? '当前 V' + doc.version : '暂无可检索版本'} · ${doc.chunks.length}个片段`).className = 'detail-summary';
   showImportStatus($('detail'), doc, () => openDoc(id), message);
+  if (doc.metadata_history?.length > 1) {
+    const changes = text($('detail'), 'details', '');
+    text(changes, 'summary', '标题与来源修订');
+    const history = text(changes, 'ul', '');
+    for (const revision of doc.metadata_history.toReversed()) {
+      text(history, 'li', `第 ${revision.revision} 版 · ${revision.title} · ${revision.source_ref}`);
+    }
+  }
   let labels = {};
   try { labels = await api(`/documents/${id}/labels`); }
   catch (error) { text($('detail'), 'p', `标签读取失败：${error.message}`); }
@@ -138,7 +147,8 @@ async function openDoc(id) {
     const key = `${chunk.locator.page || 0}:${chunk.locator.paragraph}`;
     paragraphs.set(key, (paragraphs.get(key) || '') + chunk.content);
   }
-  $('edit-content').value = [...paragraphs.values()].join('\n');
+  selectedText = [...paragraphs.values()].join('\n');
+  $('edit-content').value = selectedText;
 }
 
 $('logout').onclick = action(async () => {
@@ -197,14 +207,16 @@ $('search').onsubmit = action(async () => {
 });
 
 $('edit').onsubmit = action(async () => {
+  const content = $('edit-content').value;
+  const changedText = content !== selectedText;
   await api(`/documents/${selected}`, jsonOptions('PATCH', {
     title: $('edit-title').value, source_ref: $('edit-source').value,
-    ...($('edit-content').value.trim() ? {content: $('edit-content').value} : {}),
+    ...(changedText ? {content} : {}),
   }));
   await refresh();
   await openDoc(selected);
   $('results').replaceChildren();
-  message('新版本已保存，后续检索使用最新解析成功版本。');
+  message(changedText ? '正文新版本已保存。' : '标题和来源已保存。');
 });
 
 $('delete').onclick = action(async () => {

@@ -6,6 +6,7 @@ import sys
 import zipfile
 
 MAX_CHARS = 200_000
+MAX_PDF_PAGES = 100
 
 
 class ParseFailure(Exception):
@@ -59,8 +60,8 @@ def extract(raw, kind):
             reader = PdfReader(io.BytesIO(raw))
             if reader.is_encrypted:
                 raise ParseFailure('不支持加密PDF，请上传未加密版本')
-            if len(reader.pages) > 300:
-                raise ParseFailure('PDF不能超过300页，请拆分文件')
+            if len(reader.pages) > MAX_PDF_PAGES:
+                raise ParseFailure(f'PDF不能超过{MAX_PDF_PAGES}页，请拆分文件')
             for page_number, page in enumerate(reader.pages, 1):
                 for paragraph, line in enumerate((page.extract_text() or '').splitlines(), 1):
                     add_text(line, {'page': page_number, 'paragraph': paragraph})

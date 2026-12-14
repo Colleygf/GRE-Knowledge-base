@@ -18,6 +18,9 @@ REQUIRED = {
     'review_task': {'knowledge_point_id','intervals_snapshot'},
     'question_version': {'difficulty'},
     'document_labels': {'document_id','labels'},
+    'qa_scope': {'source_title','source_ref'},
+    'error_analysis': {'disposition_reason'},
+    'source_document': {'metadata_history'},
 }
 
 async def check(database_engine=None):
@@ -40,8 +43,8 @@ async def check(database_engine=None):
         if database_engine is None:
             await engine.dispose()
     if missing:
-        raise SystemExit('Database upgrade required (002..009): ' + ', '.join(missing) + '. Apply incremental migrations after backup; do not rerun 01_schema.sql.')
-    print('Schema preflight passed: migrations 002..009 required tables/columns present (read only).')
+        raise SystemExit('Database upgrade required (002..010): ' + ', '.join(missing) + '. Apply incremental migrations after backup; do not rerun 01_schema.sql.')
+    print('Schema preflight passed: migrations 002..010 required tables/columns present (read only).')
 
 if __name__ == '__main__':
     asyncio.run(check())

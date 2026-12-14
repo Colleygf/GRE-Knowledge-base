@@ -1,8 +1,10 @@
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
 
 from app.models.error_analysis import ErrorAnalysis, ErrorTag
+from app.models.practice import AttemptRecord
 from test_knowledge_points import knowledge_case, confirm
 from test_practice import command, login, practice
 
@@ -48,6 +50,15 @@ async def test_similar_explainable_label_gate_ranking_pagination_and_isolation(p
     assert (await client.get(f'/api/v1/error-analyses/{uuid4()}/similar', headers=headers)).status_code == 404
     for query in ['size=21', 'page=0', 'size=0']:
         assert (await client.get(path+'?'+query, headers=headers)).status_code == 422
+    async with factory() as db:
+        before = await db.get(AttemptRecord, UUID(secondary_match['attempt_id']))
+        after = await db.get(AttemptRecord, UUID(primary_match['attempt_id']))
+        before.created_at = datetime(2026, 12, 12, 15, 59, 59, tzinfo=UTC)
+        after.created_at = datetime(2026, 12, 12, 16, tzinfo=UTC)
+        await db.commit()
+    filtered = await client.get(path + '?start_date=2026-12-13&end_date=2026-12-13', headers=headers)
+    assert [item['analysis_id'] for item in filtered.json()['data']['items']] == [primary_match['id']]
+    assert (await client.get(path + '?start_date=2026-12-14&end_date=2026-12-13', headers=headers)).status_code == 422
 
 
 async def test_similar_stale_source_pending_and_revised_candidate(practice):

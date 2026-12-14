@@ -72,7 +72,7 @@ export function mountAnalysis(parent, attemptId) {
       emptyHistory.hidden = data.history.length > 0;
       for (const version of data.history) {
         const primaryCode = version.primary_tag_code || version.candidate_labels?.[0];
-        const secondaryCodes = version.status === 'pending'
+        const secondaryCodes = version.status !== 'confirmed'
           ? (version.candidate_labels || []).slice(1) : version.secondary_tag_codes;
         const primaryName = names.get(primaryCode) || primaryCode || '无';
         const secondaryNames = secondaryCodes.map(code => names.get(code) || code);
@@ -81,8 +81,32 @@ export function mountAnalysis(parent, attemptId) {
         const details = [`第 ${version.version} 版（${state}）`, `主因 ${primaryName}`];
         if (secondaryNames.length) details.push(`次因 ${secondaryNames.join('、')}`);
         const item = append(history, 'li', details.join(' · '));
+        if (version.content_available === false) append(item, 'p', '关联资料已不可访问。');
         if (version.comment) append(item, 'p', version.comment);
+        if (version.disposition_reason) append(item, 'p', `拒绝理由：${version.disposition_reason}`);
         renderKnowledgeLinks(item, version.knowledge_links);
+        const operation = version.is_current ? 'revoke'
+          : version.status === 'pending' && version.source === 'ai' ? 'reject' : null;
+        if (operation) {
+          const label = operation === 'revoke' ? '撤销当前确认' : '拒绝候选';
+          const button = append(item, 'button', label);
+          button.type = 'button';
+          button.className = 'secondary';
+          button.onclick = async () => {
+            const reason = operation === 'reject' ? window.prompt('拒绝理由（可选）') : null;
+            if (operation === 'reject' ? reason === null : !window.confirm('撤销当前确认并保留历史记录？')) return;
+            button.disabled = true;
+            try {
+              await api(`${path}/${version.id}/${operation}`, operation === 'reject'
+                ? jsonOptions('POST', { reason }) : { method: 'POST' });
+              await load();
+            } catch (error) {
+              status.textContent = error.message;
+              refresh.hidden = error.status !== 409;
+              button.disabled = error.status === 409;
+            }
+          };
+        }
       }
     }
     renderHistory();

@@ -1,11 +1,13 @@
 from collections import defaultdict
-
-from sqlalchemy import func, select
+from datetime import UTC, date, datetime, time, timedelta
+from difflib import SequenceMatcher
 
 from app.core.errors import AppError
 from app.core.time import ensure_aware
 from app.repositories.similar_error_repo import SimilarErrorRepository
 from app.services.knowledge_service import KnowledgeService
+from app.services.review_schedule import SHANGHAI
+from app.models.practice import AttemptRecord
 
 
 class SimilarErrorService:
@@ -13,7 +15,10 @@ class SimilarErrorService:
         self.db = db
         self.repo = SimilarErrorRepository(db)
 
-    async def find(self, user_id, analysis_id, page, size):
+    async def find(self, user_id, analysis_id, page, size, start_date=None, end_date=None):
+        if ((start_date and end_date and start_date > end_date) or
+                start_date == date.min or end_date == date.max):
+            raise AppError('VALIDATION_ERROR', '请选择有效的作答日期范围', 422)
         source = await self.repo.owned(user_id, analysis_id)
         if source is None:
             raise AppError('ANALYSIS_NOT_FOUND', '错因分析不存在或无权访问', 404)
@@ -29,29 +34,42 @@ class SimilarErrorService:
         if not tag_ids:
             return result
         stmt = self.repo.candidates(user_id, source, tag_ids, primary)
-        result['total'] = await self.db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
-        rows = (await self.db.execute(stmt.offset((page - 1) * size).limit(size))).all()
+        if start_date:
+            stmt = stmt.where(AttemptRecord.created_at >= datetime.combine(
+                start_date, time.min, SHANGHAI).astimezone(UTC))
+        if end_date:
+            stmt = stmt.where(AttemptRecord.created_at < datetime.combine(
+                end_date + timedelta(days=1), time.min, SHANGHAI).astimezone(UTC))
+        rows = (await self.db.execute(stmt)).all()
+        result['total'] = len(rows)
+        source_text = ''.join((source.comment or '')[:2000].split())
+        links = await KnowledgeService(self.db).links(user_id, [source.id, *(row[0].id for row in rows)])
+        source_points = {link['knowledge_point_id'] for link in links[source.id] if link['content_available']}
+        ranked = []
+        for candidate, shared_count, same_primary in rows:
+            shared_points = [{'id': link['knowledge_point_id'], 'name': link['point']['name']}
+                             for link in links[candidate.id] if link['content_available']
+                             and link['knowledge_point_id'] in source_points]
+            candidate_text = ''.join((candidate.comment or '')[:2000].split())
+            score = (SequenceMatcher(None, source_text, candidate_text).ratio()
+                     if min(len(source_text), len(candidate_text)) >= 8 else 0)
+            ranked.append((candidate, shared_count, same_primary, shared_points, score))
+        ranked.sort(key=lambda row: (row[2], row[1], len(row[3]), row[4]), reverse=True)
+        rows = ranked[(page - 1) * size:page * size]
         candidate_ids = [row[0].id for row in rows]
         labels = defaultdict(list)
         for aid, tid, code, name, is_primary in await self.repo.labels(user_id, candidate_ids):
             if tid in tag_ids:
                 labels[aid].append({'code': code, 'name': name, 'is_primary': is_primary})
-        # Existing permission-aware serializer hides deleted/withdrawn knowledge and its association reason.
-        links = await KnowledgeService(self.db).links(user_id, [source.id, *candidate_ids])
-        source_points = {link['knowledge_point_id'] for link in links[source.id] if link['content_available']}
-        for candidate, shared_count, same_primary in rows:
-            shared_points = [{'id': link['knowledge_point_id'], 'name': link['point']['name']}
-                for link in links[candidate.id]
-                if link['content_available'] and link['knowledge_point_id'] in source_points]
-            # Exact normalized manual explanations are auxiliary only; no semantic equivalence is asserted.
-            source_text = ''.join((source.comment or '').split())
-            candidate_text = ''.join((candidate.comment or '').split())
-            same_explanation = len(source_text) >= 8 and source_text == candidate_text
+        for candidate, _, same_primary, shared_points, score in rows:
+            same_explanation = score == 1
             reasons = ['主要确认标签一致' if same_primary else '存在共同确认标签']
             if shared_points:
                 reasons.append('关联了共同可访问知识点')
             if same_explanation:
                 reasons.append('人工说明文字相同（仅辅助线索）')
+            elif score >= 0.65:
+                reasons.append('人工说明文字相似（仅辅助线索）')
             result['items'].append({'analysis_id': candidate.id, 'attempt_id': candidate.attempt_id,
                 'version': candidate.version, 'confirmed_at': ensure_aware(candidate.confirmed_at) if candidate.confirmed_at else None,
                 'same_primary': bool(same_primary), 'shared_tags': sorted(labels[candidate.id], key=lambda item: item['code']),

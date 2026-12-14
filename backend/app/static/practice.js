@@ -43,6 +43,15 @@ function changedAnswer() {
   }
 }
 
+function renderBookmark(question) {
+  $('bookmark-current').textContent = question.bookmarked ? '取消收藏' : '收藏题目';
+  $('bookmark-reviewed').hidden = !question.bookmarked || Boolean(question.reviewed_at);
+  $('bookmark-review-date').textContent = question.reviewed_at
+    ? '已复习 · ' + new Intl.DateTimeFormat('zh-CN', {dateStyle: 'medium', timeZone: 'Asia/Shanghai'})
+      .format(new Date(question.reviewed_at))
+    : '';
+}
+
 function startQuestion(question) {
   current = question;
   pendingSubmission = null;
@@ -51,12 +60,13 @@ function startQuestion(question) {
   $('question-empty').hidden = true;
   $('question-workspace').hidden = false;
   $('question-title').textContent = question.title;
+  $('question-source').textContent = question.source_ref ? `题目来源：${question.source_ref}` : '';
   $('question-badge').textContent = `${question.type} · V${question.version} · 难度${question.difficulty ?? '未标注'}`;
   $('question-stem').textContent = question.stem;
   $('selection-hint').textContent = question.type === 'TC'
     ? `共${question.options.length}空，每空选择一项；全部正确才算答对。`
     : '选择两个不同选项，使两个完整句子的含义相近。';
-  $('bookmark-current').textContent = question.bookmarked ? '取消收藏' : '收藏题目';
+  renderBookmark(question);
   $('attempt-reasoning').value = '';
   $('attempt-confidence').value = 'medium';
   $('answer-form').hidden = false;
@@ -223,9 +233,18 @@ export function initializePractice(message) {
     if (!current) return;
     await api(`/questions/${current.id}/bookmark`, { method: current.bookmarked ? 'DELETE' : 'POST' });
     current.bookmarked = !current.bookmarked;
-    $('bookmark-current').textContent = current.bookmarked ? '取消收藏' : '收藏题目';
+    if (!current.bookmarked) current.reviewed_at = null;
+    renderBookmark(current);
     await loadQuestions();
     notify(current.bookmarked ? '题目已收藏。' : '已取消收藏。');
+  });
+  $('bookmark-reviewed').onclick = () => run(async () => {
+    if (!current?.bookmarked) return;
+    const result = await api(`/questions/${current.id}/bookmark/reviewed`, { method: 'PUT' });
+    current.reviewed_at = result.reviewed_at;
+    renderBookmark(current);
+    await loadQuestions();
+    notify('已标记为复习过。');
   });
   $('answer-form').onsubmit = event => {
     event.preventDefault();
