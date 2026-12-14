@@ -8,6 +8,7 @@ from app.api.v1 import review
 from app.api.v1 import stats
 from app.api.v1 import ai_analysis
 from app.api.v1 import qa
+from app.api.v1 import vocabulary
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -20,3 +21,4 @@ api_router.include_router(review.router)
 api_router.include_router(stats.router)
 api_router.include_router(ai_analysis.router)
 api_router.include_router(qa.router)
+api_router.include_router(vocabulary.router)

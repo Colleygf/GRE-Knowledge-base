@@ -36,10 +36,11 @@ jobs:
           psql -h 127.0.0.1 -U gre_app -d gre -v ON_ERROR_STOP=1 -f 01_schema.sql
           psql -h 127.0.0.1 -U gre_app -d gre -v ON_ERROR_STOP=1 -f backend/migrations/002_review_allocations.sql
           psql -h 127.0.0.1 -U gre_app -d gre -v ON_ERROR_STOP=1 -f backend/migrations/003_document_parse_jobs.sql
-      - name: Import demo questions and run tests
+      - name: Import original demo questions and vocabulary, then run tests
         working-directory: backend
         run: |
           python scripts/seed_practice.py
+          python scripts/seed_vocabulary.py
           python -m pytest
           python scripts/smoke_error_analysis.py
       - name: Verify review concurrency in an empty database
@@ -66,6 +67,12 @@ jobs:
           createdb -h 127.0.0.1 -U gre_app gre_qa_test
           psql -h 127.0.0.1 -U gre_app -d gre_qa_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql
           GRE_QA_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_qa_test python -m pytest tests/test_qa_postgres.py
+      - name: Verify vocabulary concurrency and source withdrawal in an empty database
+        working-directory: backend
+        run: |
+          createdb -h 127.0.0.1 -U gre_app gre_vocabulary_test
+          psql -h 127.0.0.1 -U gre_app -d gre_vocabulary_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql
+          GRE_VOCABULARY_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_vocabulary_test python -m pytest tests/test_vocabulary_postgres.py
       - name: Verify HTTP startup and database readiness
         working-directory: backend
         run: |

@@ -1,4 +1,4 @@
-param([int]$Port = 8000, [switch]$SeedPractice)
+param([int]$Port = 8000, [switch]$SeedPractice, [switch]$SeedVocabulary)
 $ErrorActionPreference = 'Stop'
 $backendPath = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $projectPath = (Resolve-Path (Join-Path $backendPath '..')).Path
@@ -16,6 +16,10 @@ try {
     if ($SeedPractice) {
         & $pythonPath scripts/seed_practice.py
         if ($LASTEXITCODE -ne 0) { throw 'Practice demo import failed.' }
+    }
+    if ($SeedVocabulary) {
+        & $pythonPath scripts/seed_vocabulary.py
+        if ($LASTEXITCODE -ne 0) { throw 'Vocabulary demo import failed.' }
     }
     & $pythonPath scripts/run_document_worker.py --check
     if ($LASTEXITCODE -ne 0) { throw 'Parser unavailable: install backend dependencies and apply migration 003 to the existing database.' }

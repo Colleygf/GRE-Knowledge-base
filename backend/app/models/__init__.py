@@ -6,6 +6,7 @@ from app.models.error_analysis import AnalysisLabel, ErrorAnalysis, ErrorTag
 from app.models.review import ReviewAllocation, ReviewPlan, ReviewResult, ReviewTask
 from app.models.document_parse import DocumentParseJob
 from app.models.qa import QARecord, QAScope, QACitation
+from app.models.vocabulary import VocabularyEntry, VocabularyRelation, UserVocabulary
 
 __all__ = [
     'AuthSession', 'UserProfile', 'SourceDocument', 'DocumentVersion', 'KnowledgeChunk',
@@ -14,4 +15,5 @@ __all__ = [
     'ReviewAllocation', 'ReviewPlan', 'ReviewResult', 'ReviewTask',
     'DocumentParseJob',
     'QARecord', 'QAScope', 'QACitation',
+    'VocabularyEntry', 'VocabularyRelation', 'UserVocabulary',
 ]

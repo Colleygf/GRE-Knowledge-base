@@ -13,7 +13,7 @@
     <aside class="sidebar">
       <a href="/home" class="brand"><span class="brand-mark" aria-hidden="true">知</span><div><strong>知因</strong><small>GRE LEARNING STUDIO</small></div></a>
       <small class="eyebrow" style="margin-bottom:15px">我的学习空间</small>
-      <nav aria-label="主导航"><a href="#overview" data-view="overview" class="active">学习概览</a><a href="#practice" data-view="practice">专项练习</a><a href="#history" data-view="history">作答记录</a><a href="#review" data-view="review">今日复习</a><a href="#knowledge" data-view="knowledge">我的知识库</a><a href="#qa" data-view="qa">知识问答</a></nav>
+      <nav aria-label="主导航"><a href="#overview" data-view="overview" class="active">学习概览</a><a href="#practice" data-view="practice">专项练习</a><a href="#history" data-view="history">作答记录</a><a href="#review" data-view="review">今日复习</a><a href="#knowledge" data-view="knowledge">我的知识库</a><a href="#qa" data-view="qa">知识问答</a><a href="#vocabulary" data-view="vocabulary">词汇学习</a></nav>
       <footer>让理解慢慢生根。<br>知因 · GRE 学习助手</footer>
     </aside>
     <div class="workspace">
@@ -58,6 +58,16 @@
             <section class="panel"><h2>向资料提问</h2><form id="qa-form"><label for="qa-sources">选择已解析成功的资料（可多选，最多10份）</label><select id="qa-sources" multiple size="6" required></select><p id="qa-empty-sources" hidden>暂无资料，请先到“我的知识库”上传。</p><button id="qa-more-sources" type="button" class="secondary" hidden>加载更多资料</button><label for="qa-question">你的问题</label><textarea id="qa-question" required maxlength="1000" placeholder="例如：although和however分别如何表达转折？"></textarea><p>提交后，问题和检索到的相关原文片段会发送给DeepSeek。资料不足时会明确提示，请核对回答引用。</p><button id="qa-submit" type="submit">依据资料回答</button></form><p id="qa-status" role="status" aria-live="polite"></p></section>
             <section class="panel"><h2>问答记录</h2><div id="qa-history"></div><button id="qa-more-history" type="button" class="secondary" hidden>加载更多记录</button></section>
             <section class="panel wide-panel"><h2>回答与原文引用</h2><div id="qa-result" aria-live="polite"></div></section>
+          </div>
+        </section>
+        <section id="vocabulary-view" hidden>
+          <div class="page-heading"><div><h1>词汇学习</h1><p>按具体义项积累，结合例句辨析。</p></div><button id="vocab-refresh" type="button" class="secondary">刷新词卡</button></div>
+          <div class="grid-two">
+            <section class="panel"><h2>词卡目录</h2>
+              <form id="vocab-filter"><label for="vocab-query">单词或中文释义</label><input id="vocab-query" maxlength="100" placeholder="例如 sanction 或 批准"><label class="check-label"><input id="vocab-saved" type="checkbox">只看我的收藏</label><label for="vocab-mastery">掌握状态</label><select id="vocab-mastery"><option value="">全部</option><option value="learning">学习中</option><option value="mastered">已掌握</option></select><button type="submit">筛选词卡</button></form>
+              <p id="vocab-status" role="status" aria-live="polite"></p><div id="vocab-list" class="question-list"></div><button id="vocab-more" type="button" class="secondary" hidden>加载更多</button>
+            </section>
+            <section class="panel"><h2>义项与辨析</h2><p class="muted">收藏和掌握按具体义项保存。新版本重新学习；收藏列表保留可访问的旧义项。本页标记不计入今日题目复习。</p><div id="vocab-detail" aria-live="polite">请选择一张词卡。</div></section>
           </div>
         </section>
         <section id="review-view" hidden>
