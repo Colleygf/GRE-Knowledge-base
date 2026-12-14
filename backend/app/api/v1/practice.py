@@ -17,8 +17,10 @@ router = APIRouter(tags=['practice'])
 @router.get('/questions')
 async def questions(request: Request, type: Literal['TC', 'SE'] | None = None,
                     bookmarked: bool = False, page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
+                    knowledge_point_id: UUID | None = None,
+                    difficulty: int | None = Query(None, ge=1, le=5),
                     user: UserProfile = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return envelope(request, await PracticeService(db).list_questions(user.id, type, bookmarked, page, size))
+    return envelope(request, await PracticeService(db).list_questions(user.id, type, bookmarked, page, size, knowledge_point_id, difficulty))
 
 
 @router.post('/attempts')

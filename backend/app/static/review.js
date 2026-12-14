@@ -1,5 +1,6 @@
 import { api, jsonOptions } from './auth.js';
 import { renderVocabularyReview } from './vocabulary-review.js';
+import { renderKnowledgeReview } from './knowledge-review.js';
 
 function add(parent, tag, text = '') {
   const node = document.createElement(tag);
@@ -30,6 +31,7 @@ export async function loadReview(generate = false) {
 }
 
 function renderTask(root, task) {
+  if (task.kind === 'knowledge') { renderKnowledgeReview(root, task); return; }
   if (task.kind === 'vocabulary') {
     renderVocabularyReview(root, task);
     return;

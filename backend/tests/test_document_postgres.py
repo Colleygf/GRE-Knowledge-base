@@ -32,7 +32,8 @@ async def test_pg_skip_locked_versions_and_delete_race(client, test_engine):
     headers = await account(client, 'document_pg')
     raw = pdf_bytes()
     first = (await binary_upload(client, headers, raw)).json()['data']
-    second = (await binary_upload(client, headers, raw)).json()['data']
+    # This worker test deliberately imports a second copy, with explicit confirmation.
+    second = (await binary_upload(client, headers, raw, confirm_duplicate=True)).json()['data']
     sessions = async_sessionmaker(test_engine, expire_on_commit=False)
     worker = DocumentParseService(sessions)
     left, right = await asyncio.gather(worker.claim_next(), worker.claim_next())

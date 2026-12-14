@@ -4,7 +4,11 @@ from sqlalchemy.exc import IntegrityError
 from app.core.errors import AppError
 from app.core.time import ensure_aware
 from app.models.practice import AttemptRecord, Question, QuestionVersion, QuestionBookmark
+from app.models.knowledge import KnowledgePoint
+from app.models.management import QuestionKnowledge
+from app.repositories.knowledge_repo import KnowledgeRepository
 from app.repositories.practice_repo import PracticeRepository
+from app.repositories.user_lock import lock_active_user
 from app.services.grading_service import GradingService
 
 
@@ -13,10 +17,20 @@ class PracticeService:
         self.db = db
         self.repo = PracticeRepository(db)
 
-    async def list_questions(self, user_id, kind, bookmarked, page, size):
+    async def list_questions(self, user_id, kind, bookmarked, page, size, knowledge_point_id=None, difficulty=None):
         stmt = self.repo.available()
+        if knowledge_point_id:
+            knowledge_repo = KnowledgeRepository(self.db)
+            visible = knowledge_repo.current(knowledge_repo.visible(user_id)).where(
+                KnowledgePoint.id == knowledge_point_id, KnowledgePoint.active)
+            if (await self.db.execute(visible)).first() is None:
+                raise AppError('KNOWLEDGE_POINT_NOT_FOUND', '知识点不存在、已更新或无权访问', 404)
+            stmt = stmt.where(QuestionVersion.id.in_(select(QuestionKnowledge.question_version_id).where(
+                QuestionKnowledge.knowledge_point_id == knowledge_point_id)))
         if kind:
             stmt = stmt.where(QuestionVersion.type == kind)
+        if difficulty is not None:
+            stmt = stmt.where(QuestionVersion.difficulty == difficulty)
         saved = select(QuestionBookmark.question_id).where(QuestionBookmark.user_id == user_id)
         if bookmarked:
             stmt = stmt.where(Question.id.in_(saved))
@@ -27,7 +41,7 @@ class PracticeService:
         for version, question in rows:
             GradingService.validate_question(version.type, version.options, version.answer_key)
             data.append({'id': question.id, 'question_version_id': version.id, 'title': question.title,
-                'version': version.version, 'type': version.type, 'stem': version.stem,
+                'version': version.version, 'type': version.type, 'difficulty': version.difficulty, 'stem': version.stem,
                 'options': version.options, 'bookmarked': question.id in bookmarks})
         return data
 
@@ -59,6 +73,7 @@ class PracticeService:
         return await self.result(user_id, original.id)
 
     async def submit(self, user_id, cmd):
+        await lock_active_user(self.db, user_id)
         original = await self.repo.by_key(user_id, cmd.submission_key)
         if original:
             return await self.replay(user_id, original, cmd)
@@ -97,6 +112,7 @@ class PracticeService:
             'created_at': ensure_aware(a.created_at)} for a, v, q in rows]
 
     async def bookmark(self, user_id, question_id, saved):
+        await lock_active_user(self.db, user_id)
         if saved:
             row = (await self.db.execute(self.repo.available().where(Question.id == question_id))).first()
             if row is None:

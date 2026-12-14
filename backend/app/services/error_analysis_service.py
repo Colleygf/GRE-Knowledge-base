@@ -6,6 +6,9 @@ from app.core.errors import AppError
 from app.core.time import ensure_aware, utcnow
 from app.models.error_analysis import AnalysisLabel, ErrorAnalysis, ErrorTag
 from app.models.practice import AttemptRecord
+from app.models.knowledge import ErrorKnowledge
+from app.services.knowledge_service import KnowledgeService
+from app.repositories.user_lock import lock_active_user
 
 
 class ErrorAnalysisService:
@@ -42,6 +45,7 @@ class ErrorAnalysisService:
             'model_version': version.model_version, 'prompt_version': version.prompt_version,
             'confirmed_at': ensure_aware(version.confirmed_at) if version.confirmed_at else None,
             'source': 'manual' if version.model_version == 'manual' else 'ai',
+            'knowledge_links': [],
         }
 
     async def history(self, user_id, attempt_id):
@@ -56,11 +60,13 @@ class ErrorAnalysisService:
                 AnalysisLabel.analysis_id.in_([version.id for version in versions])))
             for analysis_id, code, primary in rows:
                 labels[analysis_id].append((code, primary))
-        history = [self.serialize(version, labels[version.id]) for version in versions]
+        links = await KnowledgeService(self.db).links(user_id, [version.id for version in versions])
+        history = [{**self.serialize(version, labels[version.id]), 'knowledge_links':links[version.id]} for version in versions]
         return {'current': next((item for item in history if item['is_current']), None),
                 'history': history}
 
     async def confirm(self, user_id, attempt_id, command):
+        await lock_active_user(self.db, user_id)
         attempt = await self.owned_attempt(user_id, attempt_id, lock=True)
         if attempt.is_correct and attempt.confidence != 'low':
             raise AppError('VALIDATION_ERROR', '仅错题和低信心正确作答可确认错因', 422)
@@ -73,6 +79,8 @@ class ErrorAnalysisService:
             ErrorTag.code.in_(command.codes), ErrorTag.active).with_for_update(read=True))}
         if len(tags) != len(command.codes):
             raise AppError('VALIDATION_ERROR', '请选择可用的错因标签', 422)
+
+        await KnowledgeService(self.db).validate_links(user_id, command.knowledge_links)
 
         if current is not None:
             current.is_current = False
@@ -87,5 +95,9 @@ class ErrorAnalysisService:
         self.db.add_all([AnalysisLabel(
             user_id=user_id, analysis_id=version.id, tag_id=tags[code].id, is_primary=primary
         ) for code, primary in labels])
+        self.db.add_all([ErrorKnowledge(user_id=user_id, analysis_id=version.id,
+            knowledge_point_id=link.knowledge_point_id, reason=link.reason) for link in command.knowledge_links])
         await self.db.commit()
-        return self.serialize(version, labels)
+        # Re-read source permissions after commit; don't echo a source withdrawn in the meantime.
+        links = await KnowledgeService(self.db).links(user_id, [version.id])
+        return {**self.serialize(version, labels), 'knowledge_links':links[version.id]}

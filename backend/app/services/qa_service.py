@@ -1,5 +1,7 @@
 import re
 import time
+import asyncio
+from uuid import uuid4
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -9,8 +11,10 @@ from app.core.errors import AppError
 from app.core.time import ensure_aware
 from app.models.qa import QACitation, QARecord, QAScope
 from app.models.user import UserProfile
+from app.repositories.user_lock import lock_active_user
 from app.repositories.qa_repo import QARepository
 from app.schemas.qa import QAOutput
+from app.services.runtime_policy_service import RuntimePolicyService
 
 INSUFFICIENT = '所选资料中暂无足够依据回答这个问题，请补充资料或使用资料中的具体术语提问。'
 
@@ -22,8 +26,7 @@ class QAService:
 
     async def serialize(self, record):
         scopes = await self.repo.scopes(record.id, record.user_id)
-        available = bool(scopes) and all(doc.owner_id == record.user_id
-            and doc.status in ('draft', 'published') and version.parse_status == 'ready'
+        available = bool(scopes) and all(self.repo.allowed(doc, record.user_id) and version.parse_status == 'ready'
             for version, doc in scopes)
         rows = await self.repo.citations(record.id, record.user_id)
         if record.status == 'completed' and not rows:
@@ -33,7 +36,7 @@ class QAService:
         for citation, chunk, version, doc in rows:
             locator = citation.locator
             start, end, quote = locator.get('quote_start'), locator.get('quote_end'), locator.get('quote')
-            valid = (doc.owner_id == record.user_id and doc.status in ('draft', 'published')
+            valid = (self.repo.allowed(doc, record.user_id)
                      and version.id in scoped_versions
                      and version.parse_status == 'ready' and chunk.index_status != 'deleted'
                      and type(start) is int and type(end) is int and 0 <= start < end <= len(chunk.content)
@@ -57,6 +60,36 @@ class QAService:
         if record is None:
             raise AppError('QA_NOT_FOUND', '问答记录不存在或无权访问', 404)
         return await self.serialize(record)
+
+    async def source_catalog(self, user_id, page, size):
+        return [{'id': doc.id, 'title': doc.title, 'visibility': doc.visibility,
+                 'version': version.version, 'document_version_id': version.id, 'format': version.format}
+                for version, doc in await self.repo.source_catalog(user_id, page, size)]
+
+    async def citation_download(self, user_id, qa_id, ordinal):
+        from app.services.document_service import DocumentService
+        record = await self.db.scalar(select(QARecord).where(QARecord.id == qa_id, QARecord.user_id == user_id))
+        if record is None:
+            raise AppError('QA_NOT_FOUND', '问答记录不存在或无权访问', 404)
+        scopes = await self.repo.scopes(record.id, user_id)
+        await self.repo.lock_sources(user_id, [doc.id for _, doc in scopes])
+        visible = await self.serialize(record)
+        if not visible['content_available']:
+            raise AppError('QA_SOURCE_UNAVAILABLE', '引用来源已删除、撤回或无权访问', 404)
+        cited = next((item for item in visible['citations'] if item['ordinal'] == ordinal), None)
+        if cited is None:
+            raise AppError('QA_CITATION_NOT_FOUND', '问答引用不存在', 404)
+        rows = await self.repo.citations(record.id, user_id)
+        version = next(row[2] for row in rows if row[0].ordinal == ordinal)
+        path = DocumentService(self.db).storage_path(version.storage_key)
+        if not path.is_file() or version.format not in ('txt', 'pdf', 'docx'):
+            raise AppError('QA_SOURCE_UNAVAILABLE', '引用原文件不可用', 404)
+        try:
+            # Read under source locks; FileResponse would open the file after the transaction ends.
+            data = await asyncio.to_thread(path.read_bytes)
+        except OSError:
+            raise AppError('QA_SOURCE_UNAVAILABLE', '引用原文件不可用', 404) from None
+        return data, version.format
 
     async def history(self, user_id, page, size):
         records = (await self.db.scalars(select(QARecord).where(QARecord.user_id == user_id).order_by(
@@ -92,7 +125,7 @@ class QAService:
     async def ask(self, user_id, command):
         started = time.monotonic()
         # User-scoped DB serialization prevents concurrent retries from duplicating paid calls.
-        await self.db.scalar(select(UserProfile).where(UserProfile.id == user_id).with_for_update())
+        await lock_active_user(self.db, user_id)
         request_id = f'qa:{user_id}:{command.request_key}'
         existing = await self.repo.by_key(user_id, request_id)
         if existing:
@@ -117,6 +150,8 @@ class QAService:
         if not chunks:
             record.status, record.answer = 'insufficient', INSUFFICIENT
         else:
+            await RuntimePolicyService(self.db).reserve(user_id, 'qa', str(uuid4()))
+            await RuntimePolicyService(self.db).apply_provider(self.provider)
             try:
                 reply = await self.provider.answer({'question': command.question, 'sources': [
                     {'id': name, 'text': chunk.content} for name, chunk in sources.items()]})
@@ -134,7 +169,8 @@ class QAService:
         # Recheck after model I/O and hold shared source locks until the answer commits.
         still_owned = await self.repo.lock_sources(user_id, command.document_ids)
         scopes = await self.repo.scopes(record.id, user_id)
-        if len(still_owned) != len(command.document_ids) or any(version.parse_status != 'ready' for version, _ in scopes):
+        if len(still_owned) != len(command.document_ids) or any(
+            version.parse_status != 'ready' or not self.repo.allowed(doc, user_id) for version, doc in scopes):
             record.status, record.answer = 'insufficient', INSUFFICIENT
             citations = []
         self.db.add_all([QACitation(user_id=user_id, qa_id=record.id, **citation) for citation in citations])

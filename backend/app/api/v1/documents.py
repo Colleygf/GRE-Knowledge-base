@@ -19,11 +19,12 @@ router = APIRouter(tags=['documents'])
 
 @router.post('/documents', status_code=201)
 async def upload(request: Request, response: Response, title: str = Form(...), source_ref: str = Form(...),
+                 confirm_duplicate: bool = Form(False),
                  file: UploadFile = File(...), user: UserProfile = Depends(get_current_user),
                  db: AsyncSession = Depends(get_db)):
     kind = file_kind(file.filename)
     raw = await file.read(get_settings().upload_max_bytes + 1)
-    data = await DocumentImportService(db).create(user.id, title, source_ref, raw, kind)
+    data = await DocumentImportService(db).create(user.id, title, source_ref, raw, kind, confirm_duplicate)
     response.status_code = 201 if kind == 'txt' else 202
     return envelope(request, data)
 

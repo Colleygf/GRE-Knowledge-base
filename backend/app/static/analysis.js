@@ -1,5 +1,7 @@
 import { api, jsonOptions } from './auth.js';
 import { mountAIAnalysis } from './ai-analysis.js';
+import { mountKnowledgeLinks, renderKnowledgeLinks } from './knowledge-links.js';
+import { mountSimilarErrors } from './similar-errors.js';
 
 function append(parent, tag, content = '') {
   const element = document.createElement(tag);
@@ -57,6 +59,7 @@ export function mountAnalysis(parent, attemptId) {
     comment.rows = 3;
     comment.style.minHeight = '5rem';
     comment.value = data.current?.comment || '';
+    const knowledge = mountKnowledgeLinks(form, data.current?.knowledge_links || []);
     const submit = append(form, 'button', data.current ? '保存修订' : '确认错因');
     submit.disabled = tags.length === 0;
     if (tags.length === 0) append(form, 'p', '暂无可选择的错因标签。');
@@ -79,9 +82,11 @@ export function mountAnalysis(parent, attemptId) {
         if (secondaryNames.length) details.push(`次因 ${secondaryNames.join('、')}`);
         const item = append(history, 'li', details.join(' · '));
         if (version.comment) append(item, 'p', version.comment);
+        renderKnowledgeLinks(item, version.knowledge_links);
       }
     }
     renderHistory();
+    if (data.current) mountSimilarErrors(body, data.current.id);
     mountAIAnalysis(ai, { path, tags, data,
       onUse: candidate => {
         primary.value = candidate.candidate_labels[0];
@@ -111,6 +116,7 @@ export function mountAnalysis(parent, attemptId) {
           secondary_tag_codes: codes,
           comment: comment.value.trim() || null,
           expected_current_id: data.current?.id || null,
+          knowledge_links: knowledge.payload(),
         }));
         body.replaceChildren();
         render(tags, { current, history: [current, ...data.history.map(version =>

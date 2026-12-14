@@ -32,5 +32,5 @@ async def ready(request: Request, db: AsyncSession = Depends(get_db)) -> dict:
         ) from exc
     return envelope(
         request,
-        {"status": "ready", "database": "up", "llm": "not_configured"},
+        {"status": "ready", "database": "up", "llm": "configured" if get_settings().deepseek_api_key.get_secret_value() else "not_configured"},
     )

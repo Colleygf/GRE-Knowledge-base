@@ -25,7 +25,7 @@ async def test_document_lifecycle_and_versions(client):
     document_id = d['id']
     assert d['version'] == 1 and len(d['chunks']) == 2
     assert d['chunks'][1]['locator']['paragraph'] == 2
-    assert d['vector_index_status'] == 'not_implemented'
+    assert d['vector_index_status'] == 'pending'
     listing = await client.get('/api/v1/documents', headers=headers)
     assert listing.json()['data'][0]['id'] == document_id
     found = await client.get('/api/v1/knowledge/search', params={'q': 'although'}, headers=headers)

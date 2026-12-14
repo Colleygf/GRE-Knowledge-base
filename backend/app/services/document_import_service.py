@@ -9,6 +9,8 @@ from app.core.errors import AppError
 from app.core.time import utcnow
 from app.models.document import DocumentVersion, SourceDocument
 from app.models.document_parse import DocumentParseJob
+from app.models.user import UserProfile
+from app.repositories.user_lock import lock_active_user
 from app.parsers.document_parser import ParseFailure, validate_binary
 from app.services.document_service import DocumentService
 
@@ -52,7 +54,14 @@ class DocumentImportService:
             raise
         return path
 
-    async def create(self, user_id, title, source, raw, kind):
+    async def create(self, user_id, title, source, raw, kind, confirm_duplicate=False):
+        self.validate(raw, kind)
+        await lock_active_user(self.db, user_id)
+        duplicate = await self.db.scalar(select(SourceDocument.id).join(DocumentVersion).where(
+            SourceDocument.owner_id == user_id, SourceDocument.status != 'deleted',
+            DocumentVersion.file_hash == hashlib.sha256(raw).hexdigest()).limit(1))
+        if duplicate and not confirm_duplicate:
+            raise AppError('DUPLICATE_DOCUMENT', '你已经导入过相同文件，是否仍要另存一份？', 409)
         if kind == 'txt':
             return await self.documents.create(user_id, title, source, raw)
         self.validate(raw, kind)
@@ -74,6 +83,7 @@ class DocumentImportService:
         return await self.documents.detail(doc.id, user_id)
 
     async def add_version(self, document_id, user_id, raw, kind):
+        await lock_active_user(self.db, user_id)
         text = self.validate(raw, kind)
         doc = await self.documents.owned(document_id, user_id, lock=True)
         versions = await self.documents.repo.versions(document_id)
@@ -94,6 +104,7 @@ class DocumentImportService:
         return await self.documents.detail(document_id, user_id)
 
     async def retry(self, document_id, version_id, user_id):
+        await lock_active_user(self.db, user_id)
         await self.documents.owned(document_id, user_id, lock=True)
         version = await self.db.scalar(select(DocumentVersion).where(
             DocumentVersion.id == version_id, DocumentVersion.document_id == document_id))

@@ -1,6 +1,6 @@
 import re
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from app.models.document import DocumentVersion, KnowledgeChunk, SourceDocument
 from app.models.qa import QACitation, QARecord, QAScope
@@ -26,17 +26,35 @@ class QARepository:
     def __init__(self, db):
         self.db = db
 
-    async def selected_versions(self, user_id, document_ids):
+    @staticmethod
+    def access(user_id):
+        return or_(and_(SourceDocument.owner_id == user_id, SourceDocument.visibility == 'private',
+                        SourceDocument.status.in_(['draft', 'published'])),
+                   and_(SourceDocument.visibility == 'public', SourceDocument.status == 'published'))
+
+    @staticmethod
+    def allowed(source, user_id):
+        return (source.visibility == 'private' and source.owner_id == user_id
+                and source.status in ('draft', 'published')) or (
+                source.visibility == 'public' and source.status == 'published')
+
+    def latest_ready(self):
         latest = select(DocumentVersion.document_id, func.max(DocumentVersion.version).label('n')).where(
             DocumentVersion.parse_status == 'ready').group_by(DocumentVersion.document_id).subquery()
-        owned = (await self.db.scalars(select(SourceDocument).where(
-            SourceDocument.id.in_(document_ids), SourceDocument.owner_id == user_id,
-            SourceDocument.status.in_(['draft', 'published'])))).all()
-        rows = (await self.db.execute(select(DocumentVersion, SourceDocument).join(
+        return select(DocumentVersion, SourceDocument).join(
             SourceDocument, SourceDocument.id == DocumentVersion.document_id).join(
             latest, (latest.c.document_id == DocumentVersion.document_id) & (latest.c.n == DocumentVersion.version)
-        ).where(SourceDocument.id.in_(document_ids), SourceDocument.owner_id == user_id,
-                SourceDocument.status.in_(['draft', 'published']), DocumentVersion.parse_status == 'ready'))).all()
+        ).where(DocumentVersion.parse_status == 'ready')
+
+    async def source_catalog(self, user_id, page, size):
+        return (await self.db.execute(self.latest_ready().where(self.access(user_id)).order_by(
+            SourceDocument.created_at.desc(), SourceDocument.id).offset((page - 1) * size).limit(size))).all()
+
+    async def selected_versions(self, user_id, document_ids):
+        owned = (await self.db.scalars(select(SourceDocument).where(
+            SourceDocument.id.in_(document_ids), self.access(user_id)))).all()
+        rows = (await self.db.execute(self.latest_ready().where(
+            SourceDocument.id.in_(document_ids), self.access(user_id)))).all()
         return owned, rows
 
     async def retrieve(self, version_ids, question):
@@ -61,8 +79,7 @@ class QARepository:
 
     async def lock_sources(self, user_id, document_ids):
         return (await self.db.scalars(select(SourceDocument).where(
-            SourceDocument.id.in_(document_ids), SourceDocument.owner_id == user_id,
-            SourceDocument.status.in_(['draft', 'published'])
+            SourceDocument.id.in_(document_ids), self.access(user_id)
         ).order_by(SourceDocument.id).with_for_update(read=True).execution_options(populate_existing=True))).all()
 
     async def citations(self, qa_id, user_id):

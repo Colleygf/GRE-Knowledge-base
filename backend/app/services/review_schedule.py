@@ -24,9 +24,9 @@ def first_due(confirmed_at: datetime) -> date:
     return business_date(confirmed_at) + timedelta(days=1)
 
 
-def next_review(today: date, streak: int, success: bool) -> tuple[int, date]:
+def next_review(today: date, streak: int, success: bool, intervals=INTERVALS) -> tuple[int, date]:
     next_streak = streak + 1 if success else 0
-    interval = INTERVALS[min(next_streak, len(INTERVALS) - 1)]
+    interval = intervals[min(next_streak, len(intervals) - 1)]
     return next_streak, today + timedelta(days=interval)
 
 

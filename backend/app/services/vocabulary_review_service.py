@@ -7,9 +7,11 @@ from sqlalchemy import select
 from app.core.errors import AppError
 from app.models.review import ReviewAllocation, ReviewPlan, ReviewResult, ReviewTask
 from app.models.user import UserProfile
+from app.repositories.user_lock import lock_active_user
 from app.models.vocabulary import UserVocabulary
 from app.repositories.vocabulary_repo import VocabularyRepository
 from app.services.review_schedule import business_date, first_due, next_review
+from app.services.runtime_policy_service import RuntimePolicyService
 
 
 @dataclass
@@ -63,6 +65,7 @@ class VocabularyReviewService:
         task = ReviewTask(user_id=plan.user_id, plan_id=plan.id, entry_id=candidate.entry_id,
             due_date=candidate.due_date, success_streak=streak, reason='根据收藏的学习中义项安排回忆自评',
             dedup_key=f'{self.date}:vocabulary:{candidate.entry_id}', created_at=self.now)
+        task.intervals_snapshot = await RuntimePolicyService(self.db).get('review_intervals')
         self.db.add(task)
         await self.db.flush()
         return task
@@ -86,7 +89,7 @@ class VocabularyReviewService:
         return row
 
     async def reveal(self, user_id, task_id):
-        await self.db.scalar(select(UserProfile).where(UserProfile.id == user_id).with_for_update())
+        await lock_active_user(self.db, user_id)
         task = await self.owned_task(user_id, task_id)
         row = await self.executable_entry(task)
         entry, version, source, _ = row
@@ -101,7 +104,7 @@ class VocabularyReviewService:
                     success=result.success, completed_date=result.completed_date, next_due=result.next_due)
 
     async def complete(self, user_id, task_id, rating):
-        await self.db.scalar(select(UserProfile).where(UserProfile.id == user_id).with_for_update())
+        await lock_active_user(self.db, user_id)
         task = await self.owned_task(user_id, task_id)
         existing = await self.db.scalar(select(ReviewResult).where(ReviewResult.task_id == task.id))
         if existing:
@@ -110,7 +113,7 @@ class VocabularyReviewService:
             return self.serialize_result(existing)
         await self.executable_entry(task)
         success = rating == 'remember'
-        _, next_due = next_review(self.date, task.success_streak, success)
+        _, next_due = next_review(self.date, task.success_streak, success, task.intervals_snapshot)
         result = ReviewResult(user_id=user_id, task_id=task.id, self_rating=rating, success=success,
             completed_date=self.date, next_due=next_due, created_at=self.now)
         self.db.add(result)

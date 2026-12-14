@@ -1,4 +1,5 @@
 import json
+from uuid import uuid4
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -9,6 +10,8 @@ from app.models.error_analysis import ErrorAnalysis, ErrorTag
 from app.schemas.ai_analysis import CandidateOutput
 from app.services.error_analysis_service import ErrorAnalysisService
 from app.services.practice_service import PracticeService
+from app.services.runtime_policy_service import RuntimePolicyService
+from app.repositories.user_lock import lock_active_user
 
 
 class AIAnalysisService:
@@ -18,6 +21,7 @@ class AIAnalysisService:
         self.analyses = ErrorAnalysisService(db)
 
     async def suggest(self, user_id, attempt_id, command):
+        await lock_active_user(self.db, user_id)
         # PostgreSQL serializes requests for this attempt, including paid model calls.
         # The provider enforces a total deadline, so the row lock is bounded.
         attempt = await self.analyses.owned_attempt(user_id, attempt_id, lock=True)
@@ -48,6 +52,8 @@ class AIAnalysisService:
         }
         if len(json.dumps(context, ensure_ascii=False)) > 32_000:
             raise AppError('VALIDATION_ERROR', '本题资料过长，请使用手动错因确认', 422)
+        await RuntimePolicyService(self.db).reserve(user_id, 'ai', str(uuid4()))
+        await RuntimePolicyService(self.db).apply_provider(self.provider)
         reply = await self.provider.analyze(context)
         try:
             candidate = CandidateOutput.model_validate_json(reply.content)

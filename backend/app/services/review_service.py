@@ -7,12 +7,16 @@ from app.models.error_analysis import ErrorAnalysis
 from app.models.practice import AttemptRecord, QuestionVersion
 from app.models.review import ReviewAllocation, ReviewPlan, ReviewResult, ReviewTask
 from app.models.user import UserProfile
+from app.repositories.user_lock import lock_active_user
 from app.models.vocabulary import VocabularyEntry
 from app.repositories.practice_repo import PracticeRepository
 from app.services.grading_service import GradingService
 from app.services.practice_service import PracticeService
 from app.services.review_schedule import ReviewCandidate, business_date, due_candidates, first_due, next_review
 from app.services.vocabulary_review_service import VocabularyReviewService
+from app.services.knowledge_review_service import KnowledgeReviewService
+from app.services.runtime_policy_service import RuntimePolicyService
+from app.models.knowledge import KnowledgePoint
 
 
 class ReviewService:
@@ -23,8 +27,7 @@ class ReviewService:
         self.questions = PracticeRepository(db)
 
     async def lock_user(self, user_id):
-        return await self.db.scalar(select(UserProfile).where(
-            UserProfile.id == user_id).with_for_update().execution_options(populate_existing=True))
+        return await lock_active_user(self.db, user_id)
 
     async def today_plan(self, user_id):
         return await self.db.scalar(select(ReviewPlan).where(
@@ -51,6 +54,7 @@ class ReviewService:
         rows = await self.allocated(plan)
         versions = {}
         vocabulary = {}
+        knowledge = {}
         if rows:
             version_rows = await self.db.execute(self.questions.visible_versions().where(
                 QuestionVersion.id.in_([task.question_version_id for task, _ in rows])))
@@ -67,13 +71,22 @@ class ReviewService:
                 vocabulary[entry.id] = dict(lemma=entry.lemma, part_of_speech=entry.part_of_speech,
                     version=version.version, source_title=source.title,
                     available=VocabularyReviewService.eligible(row))
+            service = KnowledgeReviewService(self.db, self.now)
+            linked = {point_id for point_id, _ in (await self.db.execute(service.associations(user.id))).all()}
+            point_rows = (await self.db.execute(service.repo.visible(user.id).where(
+                KnowledgePoint.id.in_([task.knowledge_point_id for task, _ in rows if task.knowledge_point_id])
+            ))).all()
+            knowledge = {point.id: {'name': point.name, 'version': version.version,
+                'source_title': source.title, 'available': point.active and point.id in linked}
+                for point, _, version, source in point_rows}
         return {
             'date': self.date, 'daily_limit': plan.daily_limit if plan else user.daily_limit,
             'paused': user.paused, 'assigned_count': len(rows),
             'completed_count': sum(result is not None and result.completed_date == self.date for _, result in rows),
             'tasks': [{
                 'id': task.id, 'question_version_id': task.question_version_id,
-                'kind': 'vocabulary' if task.entry_id else 'question', 'entry_id': task.entry_id,
+                'kind': 'knowledge' if task.knowledge_point_id else 'vocabulary' if task.entry_id else 'question', 'entry_id': task.entry_id,
+                'knowledge_point_id': task.knowledge_point_id, 'knowledge': knowledge.get(task.knowledge_point_id),
                 'vocabulary': vocabulary.get(task.entry_id),
                 'analysis_id': task.analysis_id, 'due_date': task.due_date, 'reason': task.reason,
                 'status': task.status, 'result': self.serialize_result(result) if result else None,
@@ -130,13 +143,17 @@ class ReviewService:
         # One quota and one snapshot for both kinds. Existing daily plans are never refilled.
         vocabulary_service = VocabularyReviewService(self.db, self.now)
         vocabulary_due = await vocabulary_service.candidates(user_id)
+        knowledge_service = KnowledgeReviewService(self.db, self.now)
+        knowledge_due = await knowledge_service.candidates(user_id)
         queue = [('question', candidate, candidate.question_id)
                  for candidate in due_candidates(candidates, self.date, plan.daily_limit, False)]
         queue.extend(('vocabulary', candidate, candidate.entry_id) for candidate in vocabulary_due)
+        queue.extend(('knowledge', candidate, candidate.point_id) for candidate in knowledge_due)
         queue.sort(key=lambda item: (not item[1].pending, item[1].due_date, item[0], item[2]))
         for kind, candidate, _ in queue[:plan.daily_limit]:
-            if kind == 'vocabulary':
-                task = await vocabulary_service.create_task(plan, candidate)
+            if kind in ('vocabulary', 'knowledge'):
+                service = vocabulary_service if kind == 'vocabulary' else knowledge_service
+                task = await service.create_task(plan, candidate)
                 self.db.add(ReviewAllocation(user_id=user_id, plan_id=plan.id, task_id=task.id))
                 continue
             task = pending.get(candidate.question_id)
@@ -148,6 +165,7 @@ class ReviewService:
                     user_id=user_id, plan_id=plan.id, question_version_id=version.id,
                     analysis_id=analysis.id, due_date=candidate.due_date, success_streak=streak,
                     reason='根据已确认的错因安排复习', created_at=self.now,
+                    intervals_snapshot=await RuntimePolicyService(self.db).get('review_intervals'),
                     dedup_key=f'{self.date}:question:{candidate.question_id}')
                 self.db.add(task)
                 await self.db.flush()
@@ -218,7 +236,7 @@ class ReviewService:
         used = await self.db.scalar(select(ReviewResult.id).where(ReviewResult.attempt_id == attempt_id))
         if attempt is None or used is not None:
             raise AppError('VALIDATION_ERROR', '请选择该复习任务的新作答', 422)
-        _, next_due = next_review(self.date, task.success_streak, attempt.is_correct)
+        _, next_due = next_review(self.date, task.success_streak, attempt.is_correct, task.intervals_snapshot)
         result = ReviewResult(user_id=user_id, task_id=task.id, attempt_id=attempt.id,
                               success=attempt.is_correct, completed_date=self.date, next_due=next_due)
         self.db.add(result)

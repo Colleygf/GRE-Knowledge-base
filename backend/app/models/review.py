@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.time import utcnow
 from app.db.base import Base
+from app.models.practice import json_type
 
 
 class ReviewPlan(Base):
@@ -31,6 +32,8 @@ class ReviewTask(Base):
     user_id: Mapped[UUID] = mapped_column()
     plan_id: Mapped[UUID] = mapped_column()
     entry_id: Mapped[UUID | None] = mapped_column(ForeignKey('vocabulary_entry.id'))
+    knowledge_point_id: Mapped[UUID | None] = mapped_column(ForeignKey('knowledge_point.id'))
+    intervals_snapshot: Mapped[list] = mapped_column(json_type, default=lambda:[1,3,7,14,30], server_default='[1,3,7,14,30]')
     question_version_id: Mapped[UUID | None] = mapped_column(ForeignKey('question_version.id'))
     analysis_id: Mapped[UUID | None] = mapped_column()
     reason: Mapped[str] = mapped_column(Text)

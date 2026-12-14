@@ -7,6 +7,10 @@ from app.models.review import ReviewAllocation, ReviewPlan, ReviewResult, Review
 from app.models.document_parse import DocumentParseJob
 from app.models.qa import QARecord, QAScope, QACitation
 from app.models.vocabulary import VocabularyEntry, VocabularyRelation, UserVocabulary
+from app.models.knowledge import KnowledgePoint, ErrorKnowledge
+from app.models.management import AuditEvent, ContentWorkflow, RuntimePolicy, RuntimeQuotaReservation, QuestionKnowledge
+from app.models.data_governance import DataJob, DeletionLedger
+from app.models.learner_preferences import LearnerPreferences
 
 __all__ = [
     'AuthSession', 'UserProfile', 'SourceDocument', 'DocumentVersion', 'KnowledgeChunk',
@@ -16,4 +20,8 @@ __all__ = [
     'DocumentParseJob',
     'QARecord', 'QAScope', 'QACitation',
     'VocabularyEntry', 'VocabularyRelation', 'UserVocabulary',
+    'KnowledgePoint', 'ErrorKnowledge',
+    'AuditEvent', 'ContentWorkflow', 'RuntimePolicy', 'RuntimeQuotaReservation', 'QuestionKnowledge',
+    'DataJob', 'DeletionLedger', 'LearnerPreferences',
 ]
+from app.models.document_labels import DocumentLabels

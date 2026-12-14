@@ -21,12 +21,15 @@ class Settings(BaseSettings):
     daily_limit_min: int = 1
     daily_limit_max: int = 100
     storage_dir: str = '.data/documents'
+    governance_dir: str = '.data/governance'
+    deletion_ledger_key: SecretStr = SecretStr('')
+    ops_admin_database_url: SecretStr = SecretStr('')
     upload_max_bytes: int = 20 * 1024 * 1024
     document_parse_timeout_seconds: float = Field(default=30, ge=1, le=120)
 
     deepseek_api_key: SecretStr = SecretStr('')
     deepseek_model: str = Field(default='deepseek-flash', min_length=1, max_length=120)
-    deepseek_timeout_seconds: float = Field(default=20, ge=1, le=60)
+    deepseek_timeout_seconds: float = Field(default=20, ge=1, le=30)
     deepseek_max_tokens: int = Field(default=1000, ge=256, le=2000)
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

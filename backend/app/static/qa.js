@@ -20,10 +20,10 @@ function add(parent, tag, text = '') {
 async function sources(more = false) {
   const selected = new Set([...$('qa-sources').selectedOptions].map(option => option.value));
   const next = more ? sourcePage+1 : 1;
-  const rows = await api(`/documents?page=${next}&size=100`);
+  const rows = await api(`/qa/sources?page=${next}&size=100`);
   if (!more) $('qa-sources').replaceChildren();
   for (const doc of rows) {
-    const option = add($('qa-sources'), 'option', doc.title);
+    const option = add($('qa-sources'), 'option', `${doc.visibility === 'public' ? '公共' : '本人'} · ${doc.title} · V${doc.version}`);
     option.value = doc.id;
     option.selected = selected.has(doc.id);
   }
@@ -32,10 +32,10 @@ async function sources(more = false) {
   $('qa-empty-sources').hidden = $('qa-sources').options.length > 0;
 }
 
-async function download(citation, button) {
+async function download(recordId, citation, button) {
   button.disabled = true;
   try {
-    const response = await fetch(`/api/v1/documents/${citation.document_id}/download?version_id=${citation.document_version_id}`, {
+    const response = await fetch(`/api/v1/qa/${recordId}/citations/${citation.ordinal}/download`, {
       headers: {Authorization: `Bearer ${readSession()}`}, cache: 'no-store',
     });
     if (!response.ok) throw new Error('引用来源已不可访问，请刷新问答记录。');
@@ -72,7 +72,7 @@ function show(record) {
     const button = add(box, 'button', '下载引用版本');
     button.className = 'secondary';
     button.type = 'button';
-    button.onclick = () => download(citation, button);
+    button.onclick = () => download(record.id, citation, button);
   }
   if (record.model_version) add(root, 'small', `模型：${record.model_version} · ${record.prompt_version}`);
 }

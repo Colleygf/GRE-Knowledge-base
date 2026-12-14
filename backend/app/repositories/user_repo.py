@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import UserProfile
+from app.repositories.user_lock import lock_active_user
 
 
 class UserRepository:
@@ -47,12 +48,14 @@ class UserRepository:
         *,
         display_name: str | None = None,
         target_date: date | None = None,
+        clear_target_date: bool = False,
         daily_limit: int | None = None,
         paused: bool | None = None,
     ) -> UserProfile:
+        user = await lock_active_user(self.session, user.id)
         if display_name is not None:
             user.display_name = display_name
-        if target_date is not None:
+        if clear_target_date or target_date is not None:
             user.target_date = target_date
         if daily_limit is not None:
             user.daily_limit = daily_limit

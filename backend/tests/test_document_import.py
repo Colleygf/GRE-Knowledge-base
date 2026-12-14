@@ -50,9 +50,9 @@ def docx_bytes(text='Although 表示转折。', with_table=True):
     return output.getvalue()
 
 
-async def binary_upload(client, headers, raw, filename='note.pdf', document_id=None):
+async def binary_upload(client, headers, raw, filename='note.pdf', document_id=None, confirm_duplicate=False):
     path = '/api/v1/documents' if document_id is None else f'/api/v1/documents/{document_id}/versions'
-    return await client.post(path, headers=headers, data={'title': '格式导入', 'source_ref': '项目原创测试'},
+    return await client.post(path, headers=headers, data={'title': '格式导入', 'source_ref': '项目原创测试', 'confirm_duplicate':str(confirm_duplicate).lower()},
                              files={'file': (filename, raw, 'application/octet-stream')})
 
 

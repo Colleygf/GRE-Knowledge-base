@@ -1,4 +1,5 @@
 import logging
+import re
 import uuid
 from pathlib import Path
 
@@ -19,7 +20,8 @@ logger = logging.getLogger("gre_kb")
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        supplied = request.headers.get("X-Request-ID", "")
+        request_id = supplied if re.fullmatch(r'[A-Za-z0-9._-]{1,64}', supplied) else uuid.uuid4().hex
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
@@ -78,7 +80,8 @@ def create_app() -> FastAPI:
     @app.exception_handler(Exception)
     async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
         request_id = getattr(request.state, "request_id", "")
-        logger.exception("unhandled error request_id=%s", request_id, exc_info=exc)
+        # Exception messages/SQL parameters can contain private text or credential hashes.
+        logger.error("unhandled error request_id=%s type=%s", request_id, type(exc).__name__)
         return JSONResponse(
             status_code=500,
             content={

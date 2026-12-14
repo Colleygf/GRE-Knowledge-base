@@ -1,0 +1,12 @@
+.git
+.conda
+.venv
+**/.env
+**/.data
+.matrix-work
+gre-prototype
+.vscode
+**/__pycache__
+**/*.docx
+**/*.xlsx
+**/*.pdf

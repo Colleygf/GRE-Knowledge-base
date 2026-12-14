@@ -18,6 +18,7 @@ class ProfileService:
             user,
             display_name=cmd.display_name,
             target_date=cmd.target_date,
+            clear_target_date="target_date" in cmd.model_fields_set and cmd.target_date is None,
             daily_limit=cmd.daily_limit,
             paused=cmd.paused,
         )

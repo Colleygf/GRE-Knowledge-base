@@ -12,6 +12,8 @@ let historyPage = 1;
 let startedAt = 0;
 let pendingSubmission = null;
 let loading = false;
+let knowledgePage = 0;
+let knowledgeLoaded = false;
 
 function text(parent, tag, content) {
   const node = document.createElement(tag);
@@ -49,7 +51,7 @@ function startQuestion(question) {
   $('question-empty').hidden = true;
   $('question-workspace').hidden = false;
   $('question-title').textContent = question.title;
-  $('question-badge').textContent = `${question.type} · V${question.version}`;
+  $('question-badge').textContent = `${question.type} · V${question.version} · 难度${question.difficulty ?? '未标注'}`;
   $('question-stem').textContent = question.stem;
   $('selection-hint').textContent = question.type === 'TC'
     ? `共${question.options.length}空，每空选择一项；全部正确才算答对。`
@@ -111,14 +113,42 @@ function renderCatalog() {
 
 async function loadQuestions(append = false) {
   const nextPage = append ? questionPage + 1 : 1;
-  const params = new URLSearchParams({ page: nextPage, size: 20 });
+  const size = Number($('question-size')?.value || 20);
+  const params = new URLSearchParams({ page: nextPage, size });
   if ($('question-type').value) params.set('type', $('question-type').value);
   if ($('only-bookmarks').checked) params.set('bookmarked', 'true');
+  if ($('question-knowledge')?.value) params.set('knowledge_point_id', $('question-knowledge').value);
+  if ($('question-difficulty')?.value) params.set('difficulty', $('question-difficulty').value);
   const rows = await api('/questions?' + params);
   catalog = append ? [...catalog, ...rows] : rows;
   questionPage = nextPage;
-  $('more-questions').hidden = rows.length < 20;
+  $('more-questions').hidden = rows.length < size;
   renderCatalog();
+}
+
+async function loadQuestionKnowledge(append = false) {
+  const select = $('question-knowledge');
+  if (!select) return;
+  const status = $('question-knowledge-status');
+  if (status) status.textContent = '正在加载可用知识点…';
+  try {
+    const nextPage = append ? knowledgePage + 1 : 1;
+    const points = await api(`/knowledge-points?page=${nextPage}&size=100`);
+    if (!append) {
+      select.replaceChildren();
+      text(select, 'option', '全部知识点').value = '';
+    }
+    const existing = new Set([...select.options].map(option => option.value));
+    for (const point of points) {
+      if (!existing.has(point.id)) text(select, 'option', point.name).value = point.id;
+    }
+    knowledgePage = nextPage; knowledgeLoaded = true;
+    if ($('question-knowledge-more')) $('question-knowledge-more').hidden = points.length < 100;
+    if (status) status.textContent = select.options.length === 1 ? '暂无可用于筛选的知识点；可先练习全部题目。' : '仅筛选关联所选知识点的当前已发布题目。';
+  } catch (error) {
+    if (status) status.textContent = `${error.message}，请刷新知识点重试。`;
+    throw error;
+  }
 }
 
 function renderResult(target, result, showQuestion = true) {
@@ -175,6 +205,13 @@ async function loadHistory(append = false) {
 export function initializePractice(message) {
   notify = message;
   $('question-type').onchange = () => run(() => loadQuestions());
+  if ($('question-difficulty')) $('question-difficulty').onchange = () => run(() => loadQuestions());
+  if ($('question-size')) $('question-size').onchange = () => run(() => loadQuestions());
+  if ($('question-knowledge')) $('question-knowledge').onchange = () => run(() => loadQuestions());
+  if ($('question-knowledge-more')) $('question-knowledge-more').onclick = () => run(() => loadQuestionKnowledge(true));
+  if ($('refresh-question-knowledge')) $('refresh-question-knowledge').onclick = () => run(async () => {
+    await loadQuestionKnowledge(); await loadQuestions();
+  });
   $('only-bookmarks').onchange = () => run(() => loadQuestions());
   $('more-questions').onclick = () => run(() => loadQuestions(true));
   $('attempt-reasoning').oninput = changedAnswer;
@@ -216,6 +253,11 @@ export function initializePractice(message) {
 
 export function enterPracticeView(view) {
   if (!notify) return;
-  if (view === 'practice') run(() => loadQuestions());
+  if (view === 'practice') run(async () => {
+    if (!knowledgeLoaded) {
+      try { await loadQuestionKnowledge(); } catch { /* All-question practice remains available. */ }
+    }
+    await loadQuestions();
+  });
   if (view === 'history') run(() => loadHistory());
 }

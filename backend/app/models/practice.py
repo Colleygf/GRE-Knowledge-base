@@ -25,6 +25,7 @@ class QuestionVersion(Base):
         UniqueConstraint('question_id', 'version'),
         CheckConstraint("type IN ('TC','SE')"),
         CheckConstraint('version > 0'),
+        CheckConstraint('difficulty IS NULL OR difficulty BETWEEN 1 AND 5', name='question_version_difficulty_range'),
         CheckConstraint("review_status IN ('draft','approved','withdrawn')"),
         CheckConstraint("review_status <> 'approved' OR reviewer_id IS NOT NULL AND reviewed_at IS NOT NULL"),
     )
@@ -33,6 +34,7 @@ class QuestionVersion(Base):
     version: Mapped[int] = mapped_column(Integer)
     document_version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('document_version.id'), index=True)
     type: Mapped[str] = mapped_column(String(2))
+    difficulty: Mapped[int | None] = mapped_column(Integer)
     stem: Mapped[str] = mapped_column(Text)
     options: Mapped[list] = mapped_column(json_type)
     answer_key: Mapped[list] = mapped_column(json_type)

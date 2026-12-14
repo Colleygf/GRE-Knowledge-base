@@ -13,6 +13,8 @@ Write-Host "API:  http://127.0.0.1:$Port/docs"
 Push-Location $backendPath
 $workerProcess = $null
 try {
+    & $pythonPath scripts/check_schema.py
+    if ($LASTEXITCODE -ne 0) { throw 'Database upgrade required. Back up first, then apply the missing incremental migrations shown above; never rerun 01_schema.sql on an existing database.' }
     if ($SeedPractice) {
         & $pythonPath scripts/seed_practice.py
         if ($LASTEXITCODE -ne 0) { throw 'Practice demo import failed.' }

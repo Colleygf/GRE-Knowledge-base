@@ -30,6 +30,7 @@ export async function api(path, options = {}, { redirectOnUnauthorized = true } 
     }
     throw Object.assign(new Error(error.message || '请求失败，请稍后重试'), {
       status: response.status,
+      code: error.code,
     });
   }
   return response.status === 204 ? null : (await response.json()).data;

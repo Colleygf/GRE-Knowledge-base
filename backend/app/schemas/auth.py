@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
 
 class RegisterRequest(BaseModel):
@@ -41,11 +41,36 @@ class ProfileVO(UserVO):
 
 
 class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     display_name: str | None = Field(default=None, min_length=1, max_length=20)
     target_date: date | None = None
-    daily_limit: int | None = Field(default=None, ge=1, le=100)
-    paused: bool | None = None
+    daily_limit: StrictInt | None = Field(default=None, ge=1, le=100)
+    paused: StrictBool | None = None
+
+    @field_validator('display_name')
+    @classmethod
+    def clean_name(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError('昵称不能为空')
+        return value.strip() if value is not None else value
+
+    @field_validator('target_date', mode='before')
+    @classmethod
+    def date_only(cls, value):
+        if value is not None and (not isinstance(value, (str, date)) or isinstance(value, datetime)):
+            raise ValueError('日期需为YYYY-MM-DD')
+        if isinstance(value, str) and (len(value) != 10 or value[4:5] != '-' or value[7:8] != '-'):
+            raise ValueError('日期需为YYYY-MM-DD')
+        return value
+
+    @field_validator('display_name', 'daily_limit', 'paused')
+    @classmethod
+    def not_null(cls, value):
+        if value is None:
+            raise ValueError('此字段不能清空')
+        return value
 
 
 class PauseRequest(BaseModel):
-    paused: bool
+    model_config = ConfigDict(extra="forbid")
+    paused: StrictBool

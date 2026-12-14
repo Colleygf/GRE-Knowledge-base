@@ -2,10 +2,12 @@ import hashlib
 import uuid
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from app.models.document_labels import DocumentLabels
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.repositories.user_lock import lock_active_user
 from app.core.time import utcnow
 from app.models.document import SourceDocument, DocumentVersion, KnowledgeChunk
 from app.models.document_parse import DocumentParseJob
@@ -74,6 +76,7 @@ class DocumentService:
         return path
 
     async def create(self, user_id, title, source, raw):
+        await lock_active_user(self.db, user_id)
         text = self.decode(raw)
         if not title.strip() or len(title.strip()) > 200 or not source.strip() or len(source) > 2000:
             raise AppError('INVALID_METADATA', '标题和来源必填，标题最多200字符，来源最多2000字符', 422)
@@ -114,7 +117,9 @@ class DocumentService:
             'parse_status': current.parse_status if current else (versions[0].parse_status if versions else 'pending'),
             'latest_version_id': versions[0].id if versions else None,
             'latest_parse_status': versions[0].parse_status if versions else None,
-            'search_mode': 'keyword', 'vector_index_status': 'not_implemented',
+            'search_mode': 'keyword+lexical-vector',
+            'vector_index_status': ('ready' if chunks and all(c.vector_key and c.index_status == 'ready' for c in chunks)
+                                    else 'failed' if any(c.index_status == 'failed' for c in chunks) else 'pending'),
             'versions': [{'id': v.id, 'version': v.version, 'format': v.format,
                           'parse_status': v.parse_status, 'error_message': v.error_message,
                           'attempts': jobs[v.id].attempts if v.id in jobs else 0,
@@ -123,6 +128,7 @@ class DocumentService:
                 chunks, key=lambda c: (c.locator.get('order', 0), c.locator.get('paragraph', 0), c.locator['start']))]}
 
     async def update(self, document_id, user_id, cmd):
+        await lock_active_user(self.db, user_id)
         doc = await self.owned(document_id, user_id, lock=True)
         path = None
         try:
@@ -142,6 +148,8 @@ class DocumentService:
         return await self.detail(document_id, user_id)
 
     async def delete(self, document_id, user_id):
+        # Revocation must remain possible while this user's model request is pending.
+        # This path only erases data, takes the source lock, and never creates user rows.
         # Include already-deleted records so an owner can retry interrupted file cleanup.
         doc = await self.db.scalar(select(SourceDocument).where(
             SourceDocument.id == document_id, SourceDocument.owner_id == user_id,
@@ -149,6 +157,7 @@ class DocumentService:
         if doc is None:
             raise AppError('DOCUMENT_NOT_FOUND', '资料不存在或无权访问', 404)
         doc.status = 'deleted'
+        await self.db.execute(delete(DocumentLabels).where(DocumentLabels.document_id == doc.id))
         versions = await self.repo.versions(doc.id)
         # Revoke every read path before cleaning original files; keep row IDs for references.
         for v in versions:
@@ -160,6 +169,8 @@ class DocumentService:
         try:
             for v in versions:
                 self.storage_path(v.storage_key).unlink(missing_ok=True)
+            from app.services.vector_index_service import VectorIndexService
+            VectorIndexService(self.db).purge_files(doc.id, versions)
         except OSError:
             raise AppError('CLEANUP_PENDING', '资料访问已撤销，文件清理失败，请重试删除', 503)
 

@@ -1,0 +1,66 @@
+name: gre-knowledge-base
+x-app: &app
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  environment: &environment
+    APP_ENV: production
+    DATABASE_URL: postgresql+asyncpg://gre_app:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in environment}@db:5432/gre
+    STORAGE_DIR: /srv/data/documents
+    GOVERNANCE_DIR: /srv/data/governance
+    DELETION_LEDGER_KEY: ${DELETION_LEDGER_KEY:?Set a persistent random key of at least 32 characters}
+    DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+  volumes:
+    - documents:/srv/data/documents
+    - deletion-journal:/srv/data/governance
+    - backups:/srv/backups
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: gre
+      POSTGRES_USER: gre_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set a separate PostgreSQL administrator password}
+      GRE_APP_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in environment}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./backend/scripts/deploy_000_runtime_role.sql:/docker-entrypoint-initdb.d/000_runtime_role.sql:ro
+      - ./01_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+      - ./backend/migrations/002_review_allocations.sql:/docker-entrypoint-initdb.d/002_review_allocations.sql:ro
+      - ./backend/migrations/003_document_parse_jobs.sql:/docker-entrypoint-initdb.d/003_document_parse_jobs.sql:ro
+      - ./backend/migrations/004_management_delivery.sql:/docker-entrypoint-initdb.d/004_management.sql:ro
+      - ./backend/migrations/005_data_governance.sql:/docker-entrypoint-initdb.d/005_data_governance.sql:ro
+      - ./backend/migrations/006_learning_preferences.sql:/docker-entrypoint-initdb.d/006_learner_preferences.sql:ro
+      - ./backend/migrations/007_review_policy_snapshot.sql:/docker-entrypoint-initdb.d/007_review_policy_snapshot.sql:ro
+      - ./backend/migrations/008_question_difficulty.sql:/docker-entrypoint-initdb.d/008_question_difficulty.sql:ro
+      - ./backend/migrations/009_document_labels.sql:/docker-entrypoint-initdb.d/009_document_labels.sql:ro
+      - ./backend/scripts/deploy_099_runtime_grants.sql:/docker-entrypoint-initdb.d/099_runtime_grants.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U gre_admin -d gre']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  api:
+    <<: *app
+    ports: [127.0.0.1:8000:8000]
+  parser:
+    <<: *app
+    command: [python, scripts/run_document_worker.py]
+    healthcheck:
+      disable: true
+  maintenance:
+    <<: *app
+    command: [python, scripts/run_maintenance.py]
+    healthcheck:
+      disable: true
+volumes:
+  database:
+  documents:
+  deletion-journal:
+  backups:

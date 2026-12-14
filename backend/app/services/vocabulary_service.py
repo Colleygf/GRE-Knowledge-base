@@ -4,6 +4,7 @@ from app.core.errors import AppError
 from app.core.time import utcnow
 from app.models.document import DocumentVersion
 from app.models.user import UserProfile
+from app.repositories.user_lock import lock_active_user
 from app.models.vocabulary import UserVocabulary, VocabularyEntry, VocabularyRelation
 from app.repositories.vocabulary_repo import VocabularyRepository
 
@@ -77,7 +78,7 @@ class VocabularyService:
 
     async def patch(self, user_id, entry_id, cmd):
         # Serialize all writes for this user, including first insert; avoid a racy read-then-insert.
-        await self.db.scalar(select(UserProfile).where(UserProfile.id == user_id).with_for_update())
+        await lock_active_user(self.db, user_id)
         row = await self.repo.entry(user_id, entry_id, lock=True)
         if row is None:
             raise AppError('VOCABULARY_UNAVAILABLE', '词汇不存在或来源已不可访问', 404)
