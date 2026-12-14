@@ -82,11 +82,14 @@ class VocabularyService:
         if row is None:
             raise AppError('VOCABULARY_UNAVAILABLE', '词汇不存在或来源已不可访问', 404)
         state = row[3]
+        changed = state is None
         if state is None:
             state = UserVocabulary(user_id=user_id, entry_id=entry_id, bookmarked=False, mastery='learning')
             self.db.add(state)
         for field in cmd.model_fields_set:
+            changed = changed or getattr(state, field) != getattr(cmd, field)
             setattr(state, field, getattr(cmd, field))
-        state.updated_at = utcnow()
+        if changed:
+            state.updated_at = utcnow()
         await self.db.commit()
         return await self.detail(user_id, entry_id)

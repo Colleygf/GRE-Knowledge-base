@@ -7,10 +7,12 @@ from app.models.error_analysis import ErrorAnalysis
 from app.models.practice import AttemptRecord, QuestionVersion
 from app.models.review import ReviewAllocation, ReviewPlan, ReviewResult, ReviewTask
 from app.models.user import UserProfile
+from app.models.vocabulary import VocabularyEntry
 from app.repositories.practice_repo import PracticeRepository
 from app.services.grading_service import GradingService
 from app.services.practice_service import PracticeService
 from app.services.review_schedule import ReviewCandidate, business_date, due_candidates, first_due, next_review
+from app.services.vocabulary_review_service import VocabularyReviewService
 
 
 class ReviewService:
@@ -41,12 +43,14 @@ class ReviewService:
     @staticmethod
     def serialize_result(result):
         return {'task_id': result.task_id, 'attempt_id': result.attempt_id, 'success': result.success,
+                'self_rating': result.self_rating,
                 'completed_date': result.completed_date, 'next_due': result.next_due}
 
     async def today(self, user):
         plan = await self.today_plan(user.id)
         rows = await self.allocated(plan)
         versions = {}
+        vocabulary = {}
         if rows:
             version_rows = await self.db.execute(self.questions.visible_versions().where(
                 QuestionVersion.id.in_([task.question_version_id for task, _ in rows])))
@@ -54,12 +58,23 @@ class ReviewService:
                 'title': question.title, 'type': version.type, 'stem': version.stem,
                 'options': version.options,
             } for version, question in version_rows}
+            repo = VocabularyReviewService(self.db, self.now).repo
+            entries = (await self.db.execute(repo.visible(user.id).where(
+                VocabularyEntry.id.in_([task.entry_id for task, _ in rows if task.entry_id])
+            ))).all()
+            for row in entries:
+                entry, version, source, _ = row
+                vocabulary[entry.id] = dict(lemma=entry.lemma, part_of_speech=entry.part_of_speech,
+                    version=version.version, source_title=source.title,
+                    available=VocabularyReviewService.eligible(row))
         return {
             'date': self.date, 'daily_limit': plan.daily_limit if plan else user.daily_limit,
             'paused': user.paused, 'assigned_count': len(rows),
             'completed_count': sum(result is not None and result.completed_date == self.date for _, result in rows),
             'tasks': [{
                 'id': task.id, 'question_version_id': task.question_version_id,
+                'kind': 'vocabulary' if task.entry_id else 'question', 'entry_id': task.entry_id,
+                'vocabulary': vocabulary.get(task.entry_id),
                 'analysis_id': task.analysis_id, 'due_date': task.due_date, 'reason': task.reason,
                 'status': task.status, 'result': self.serialize_result(result) if result else None,
                 'question': versions.get(task.question_version_id) if task.status == 'pending' else None,
@@ -112,7 +127,18 @@ class ReviewService:
             due = previous[1].next_due if previous else first_due(analysis.confirmed_at)
             candidates.append(ReviewCandidate(question_id, due, False))
 
-        for candidate in due_candidates(candidates, self.date, plan.daily_limit, False):
+        # One quota and one snapshot for both kinds. Existing daily plans are never refilled.
+        vocabulary_service = VocabularyReviewService(self.db, self.now)
+        vocabulary_due = await vocabulary_service.candidates(user_id)
+        queue = [('question', candidate, candidate.question_id)
+                 for candidate in due_candidates(candidates, self.date, plan.daily_limit, False)]
+        queue.extend(('vocabulary', candidate, candidate.entry_id) for candidate in vocabulary_due)
+        queue.sort(key=lambda item: (not item[1].pending, item[1].due_date, item[0], item[2]))
+        for kind, candidate, _ in queue[:plan.daily_limit]:
+            if kind == 'vocabulary':
+                task = await vocabulary_service.create_task(plan, candidate)
+                self.db.add(ReviewAllocation(user_id=user_id, plan_id=plan.id, task_id=task.id))
+                continue
             task = pending.get(candidate.question_id)
             if task is None:
                 analysis, version = sources[candidate.question_id]

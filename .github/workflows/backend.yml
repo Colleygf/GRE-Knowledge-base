@@ -73,6 +73,12 @@ jobs:
           createdb -h 127.0.0.1 -U gre_app gre_vocabulary_test
           psql -h 127.0.0.1 -U gre_app -d gre_vocabulary_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql
           GRE_VOCABULARY_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_vocabulary_test python -m pytest tests/test_vocabulary_postgres.py
+      - name: Verify vocabulary review concurrency and revocation in an empty database
+        working-directory: backend
+        run: |
+          createdb -h 127.0.0.1 -U gre_app gre_vocabulary_review_test
+          psql -h 127.0.0.1 -U gre_app -d gre_vocabulary_review_test -v ON_ERROR_STOP=1 -f ../01_schema.sql -f migrations/002_review_allocations.sql -f migrations/003_document_parse_jobs.sql
+          GRE_VOCABULARY_REVIEW_TEST_DATABASE_URL=postgresql+asyncpg://gre_app:ci-only@127.0.0.1:5432/gre_vocabulary_review_test python -m pytest tests/test_vocabulary_review_postgres.py
       - name: Verify HTTP startup and database readiness
         working-directory: backend
         run: |

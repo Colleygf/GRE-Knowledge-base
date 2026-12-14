@@ -1,4 +1,5 @@
 import { api, jsonOptions } from './auth.js';
+import { renderVocabularyReview } from './vocabulary-review.js';
 
 function add(parent, tag, text = '') {
   const node = document.createElement(tag);
@@ -18,16 +19,21 @@ export async function loadReview(generate = false) {
     root.replaceChildren();
     status.textContent = `${data.date} · 已完成 ${data.completed_count}/${data.assigned_count} · 每日上限 ${data.daily_limit}`;
     if (data.paused) add(root, 'p', '计划已暂停，今天已分配的任务仍可完成。');
-    if (!data.tasks.length) add(root, 'p', '今日暂无已分配任务。');
+    if (!data.tasks.length) add(root, 'p', '今日暂无已分配任务。新收藏的学习中词汇从次日起安排；已生成的今日计划不会追加任务。');
     for (const task of data.tasks) renderTask(root, task);
     generation.disabled = data.paused;
   } catch (error) {
+    root.replaceChildren();
     status.textContent = error.message;
     generation.disabled = false;
   }
 }
 
 function renderTask(root, task) {
+  if (task.kind === 'vocabulary') {
+    renderVocabularyReview(root, task);
+    return;
+  }
   const box = add(root, 'article');
   box.className = 'panel';
   add(box, 'h3', task.question?.title || (task.result ? '已完成的复习' : '复习题不可用'));
