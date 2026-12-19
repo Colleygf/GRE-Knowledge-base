@@ -1,4 +1,4 @@
-"""Requires a fresh disposable PostgreSQL database initialized with 01, 002 and 003."""
+"""Requires a disposable PostgreSQL database with the current schema and migrations."""
 import asyncio
 import os
 from uuid import uuid4

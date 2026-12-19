@@ -71,6 +71,13 @@ class QARepository:
                     -sum(content.count(term.lower()) for term in terms), str(chunk.id))
         return sorted(rows, key=rank)[:6]
 
+    async def has_english_text(self, version_ids):
+        return bool(await self.db.scalar(select(KnowledgeChunk.id).where(
+            KnowledgeChunk.document_version_id.in_(version_ids),
+            KnowledgeChunk.index_status != 'deleted',
+            KnowledgeChunk.content.regexp_match(r'[A-Za-z]{3}')
+        ).limit(1)))
+
     async def scopes(self, qa_id, user_id):
         return (await self.db.execute(select(DocumentVersion, SourceDocument).join(
             SourceDocument, SourceDocument.id == DocumentVersion.document_id).join(

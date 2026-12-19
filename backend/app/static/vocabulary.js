@@ -97,6 +97,16 @@ async function open(id) {
   for (const relation of entry.relations) {
     button(root, `${names[relation.type]}：${relation.entry.lemma} · ${relation.entry.definition}`, () => open(relation.entry.id));
   }
+  if (entry.related_attempts?.length) {
+    add(root, 'h4', '我的关联错题');
+    const list = add(root, 'ul', '');
+    for (const attempt of entry.related_attempts) {
+      const row = add(list, 'li', '');
+      const link = add(row, 'a', attempt.title);
+      link.href = '#history?attempt=' + encodeURIComponent(attempt.id);
+      add(row, 'small', ' · ' + attempt.matched_terms.join('、'));
+    }
+  }
   $('vocab-status').textContent = '词卡已加载。';
 }
 

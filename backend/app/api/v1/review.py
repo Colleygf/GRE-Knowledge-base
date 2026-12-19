@@ -27,6 +27,12 @@ async def today(request: Request, user: UserProfile = Depends(get_current_user),
     return envelope(request, await ReviewService(db, now).today(user))
 
 
+@router.post('/review/reminders/claim')
+async def claim_reminder(request: Request, user: UserProfile = Depends(get_current_user),
+                         db: AsyncSession = Depends(get_db), now: datetime = Depends(utcnow)):
+    return envelope(request, await ReviewService(db, now).claim_reminder(user.id))
+
+
 @router.post('/review/plans/generate')
 async def generate(request: Request, user: UserProfile = Depends(get_current_user),
                    db: AsyncSession = Depends(get_db), now: datetime = Depends(utcnow)):

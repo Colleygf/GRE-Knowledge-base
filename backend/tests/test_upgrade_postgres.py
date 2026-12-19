@@ -31,7 +31,7 @@ async def test_pg_backup_first_upgrade_preserves_all_original_columns(tmp_path, 
             columns = await conn.run_sync(lambda sync:{table:[item['name'] for item in inspect(sync).get_columns(table,schema='gre')] for table in inspect(sync).get_table_names(schema='gre')})
             before = await snapshot(conn,columns)
         pending = await upgrade(apply=False)
-        assert pending == ['004_management_delivery.sql','005_data_governance.sql','006_learning_preferences.sql','007_review_policy_snapshot.sql','008_question_difficulty.sql','009_document_labels.sql','010_qa_source_metadata.sql']
+        assert pending == ['004_management_delivery.sql','005_data_governance.sql','006_learning_preferences.sql','007_review_policy_snapshot.sql','008_question_difficulty.sql','009_document_labels.sql','010_qa_source_metadata.sql','011_model_call_metadata.sql','012_review_reminder.sql']
         backup_root = tmp_path / 'explicit-backup-directory'
         assert not backup_root.exists()
         await upgrade(apply=True,backup_dir=backup_root)

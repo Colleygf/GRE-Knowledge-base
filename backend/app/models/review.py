@@ -56,6 +56,14 @@ class ReviewAllocation(Base):
     task_id: Mapped[UUID] = mapped_column(primary_key=True)
 
 
+class ReviewReminder(Base):
+    __tablename__ = 'review_reminder'
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey('user_profile.id'), primary_key=True)
+    business_date: Mapped[date] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ReviewResult(Base):
     __tablename__ = 'review_result'
     __table_args__ = (

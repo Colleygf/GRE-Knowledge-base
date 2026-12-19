@@ -17,6 +17,7 @@ from app.api.v1 import vocabulary_review
 from app.api.v1 import knowledge_points
 from app.api.v1 import management, data_governance, learning_settings, reports
 from app.api.v1 import knowledge_review
+from app.api.v1 import feedback
 
 api_router = APIRouter()
 api_router.include_router(vector_index.router)
@@ -41,3 +42,4 @@ api_router.include_router(data_governance.router)
 api_router.include_router(learning_settings.router)
 api_router.include_router(reports.router)
 api_router.include_router(knowledge_review.router)
+api_router.include_router(feedback.router)

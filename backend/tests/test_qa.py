@@ -4,15 +4,16 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.ai.deepseek import ModelReply
-from app.ai.qa_provider import DeepSeekQAProvider, get_qa_provider
+from app.ai.qa_provider import QUERY_EXPANSION_PROMPT, DeepSeekQAProvider, get_qa_provider
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.main import app
 from app.models.document import DocumentVersion, SourceDocument
+from app.models.management import RuntimeQuotaReservation
 from app.repositories.qa_repo import QARepository
 from test_documents import account, upload
 
@@ -48,6 +49,64 @@ async def qa_case(client, test_engine):
     factory = async_sessionmaker(test_engine, expire_on_commit=False)
     payload = {'question': EVAL['cases'][0]['question'], 'document_ids': [doc['id']], 'request_key': str(uuid4())}
     return client, headers, factory, doc, provider, payload
+
+
+@pytest.mark.parametrize('timed_out', [False, True])
+async def test_cross_language_query_preserves_scope_and_records_model_calls(client, test_engine, timed_out):
+    owner = await account(client, 'cross_language_owner')
+    other = await account(client, 'cross_language_other')
+    quote = 'Advance bookings close at 17:20 on the preceding day.'
+    selected = (await upload(client, owner, quote)).json()['data']
+    foreign = (await upload(client, other, 'Advance bookings close at 01:00.')).json()['data']
+    question = '最迟什么时候预约？'
+    stages = []
+
+    def respond(request):
+        messages = json.loads(request.content)['messages']
+        context = json.loads(messages[1]['content'])
+        if messages[0]['content'] == QUERY_EXPANSION_PROMPT:
+            stages.append('expand_query')
+            assert context == {'question': question}
+            if timed_out:
+                raise httpx.ReadTimeout('controlled private message', request=request)
+            content = {'query': 'advance bookings, close time; deadline'}
+        else:
+            stages.append('answer')
+            assert context == {'question': question, 'sources': [{'id': 'S1', 'text': quote}]}
+            content = {'supported': True, 'claims': [{'text': '前一天 17:20 截止',
+                       'citations': [{'source_id': 'S1', 'quote': quote}]}]}
+        return httpx.Response(200, json={'model': 'qa-test-model', 'usage': {'total_tokens': 42},
+            'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps(content)}}]})
+
+    app.dependency_overrides[get_qa_provider] = lambda: DeepSeekQAProvider(
+        Settings(deepseek_api_key='test-only-key'), httpx.MockTransport(respond))
+    command = {'question': question, 'document_ids': [foreign['id']], 'request_key': str(uuid4())}
+    denied = await client.post('/api/v1/qa', headers=owner, json=command)
+    assert denied.status_code == 404 and stages == []
+    command['document_ids'] = [selected['id']]
+    response = await client.post('/api/v1/qa', headers=owner, json=command)
+    assert response.status_code == 200, response.text
+    result = response.json()['data']
+    if timed_out:
+        assert result['status'] == 'failed' and not result['citations']
+        assert 'controlled private message' not in response.text
+        assert stages == ['expand_query']
+    else:
+        assert result['status'] == 'completed' and result['citations'][0]['quote'] == quote
+        assert stages == ['expand_query', 'answer']
+    retry = await client.post('/api/v1/qa', headers=owner, json=command)
+    assert retry.json()['data'] == result
+    async with async_sessionmaker(test_engine)() as db:
+        rows = (await db.scalars(select(RuntimeQuotaReservation))).all()
+        assert len(rows) == len(stages) == (1 if timed_out else 2)
+        for row in rows:
+            metadata = row.call_metadata
+            assert metadata['request_id'] == response.headers['X-Request-ID']
+            assert metadata['latency_ms'] >= 0
+            if timed_out:
+                assert metadata['status'] == 'failed' and metadata['error_code'] == 'AI_TIMEOUT'
+            else:
+                assert metadata['status'] == 'succeeded' and metadata['token_usage'] == {'total_tokens': 42}
 
 
 async def test_cited_answer_history_idempotency_and_version_freezing(qa_case):

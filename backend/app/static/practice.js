@@ -270,7 +270,7 @@ export function initializePractice(message) {
   $('more-attempts').onclick = () => run(() => loadHistory(true));
 }
 
-export function enterPracticeView(view) {
+export function enterPracticeView(view, attemptId) {
   if (!notify) return;
   if (view === 'practice') run(async () => {
     if (!knowledgeLoaded) {
@@ -278,5 +278,10 @@ export function enterPracticeView(view) {
     }
     await loadQuestions();
   });
-  if (view === 'history') run(() => loadHistory());
+  if (view === 'history') run(async () => {
+    await loadHistory();
+    if (attemptId && /^[a-f0-9-]{36}$/i.test(attemptId)) {
+      renderResult($('history-detail'), await api('/attempts/' + attemptId));
+    }
+  });
 }

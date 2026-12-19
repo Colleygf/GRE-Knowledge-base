@@ -40,6 +40,8 @@ services:
       - ./backend/migrations/008_question_difficulty.sql:/docker-entrypoint-initdb.d/008_question_difficulty.sql:ro
       - ./backend/migrations/009_document_labels.sql:/docker-entrypoint-initdb.d/009_document_labels.sql:ro
       - ./backend/migrations/010_qa_source_metadata.sql:/docker-entrypoint-initdb.d/010_qa_source_metadata.sql:ro
+      - ./backend/migrations/011_model_call_metadata.sql:/docker-entrypoint-initdb.d/011_model_call_metadata.sql:ro
+      - ./backend/migrations/012_review_reminder.sql:/docker-entrypoint-initdb.d/012_review_reminder.sql:ro
       - ./backend/scripts/deploy_099_runtime_grants.sql:/docker-entrypoint-initdb.d/099_runtime_grants.sql:ro
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U gre_admin -d gre']

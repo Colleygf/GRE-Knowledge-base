@@ -8,7 +8,7 @@ from app.models.error_analysis import ErrorAnalysis
 from app.models.practice import AttemptRecord, QuestionVersion
 from app.models.knowledge import ErrorKnowledge, KnowledgePoint
 from app.models.management import QuestionKnowledge
-from app.models.review import ReviewAllocation, ReviewPlan, ReviewResult, ReviewTask
+from app.models.review import ReviewAllocation, ReviewPlan, ReviewReminder, ReviewResult, ReviewTask
 from app.models.user import UserProfile
 from app.repositories.user_lock import lock_active_user
 from app.models.vocabulary import VocabularyEntry
@@ -108,8 +108,27 @@ class ReviewService:
         await self.db.commit()
         return await self.today(user)
 
-    async def fill_plan(self, plan):
-        user_id = plan.user_id
+    async def claim_reminder(self, user_id):
+        user = await self.lock_user(user_id)
+        reminder = None
+        if not user.paused and await self.db.get(ReviewReminder, (user_id, self.date)) is None:
+            plan = await self.today_plan(user_id)
+            if plan is None:
+                queue, *_ = await self.plan_candidates(user_id, user.daily_limit)
+                count = len(queue)
+            else:
+                snapshot = await self.today(user)
+                count = sum(task['status'] == 'pending' and (
+                    task['question'] is not None or (task['vocabulary'] or {}).get('available')
+                    or (task['knowledge'] or {}).get('available') or False)
+                    for task in snapshot['tasks'])
+            if count:
+                self.db.add(ReviewReminder(user_id=user_id, business_date=self.date, created_at=self.now))
+                reminder = {'date': self.date, 'due_count': count}
+        await self.db.commit()
+        return reminder
+
+    async def plan_candidates(self, user_id, daily_limit):
         available = self.questions.visible_versions().with_only_columns(
             QuestionVersion.id, maintain_column_froms=True)
         original_version = aliased(QuestionVersion)
@@ -162,15 +181,21 @@ class ReviewService:
         knowledge_service = KnowledgeReviewService(self.db, self.now)
         knowledge_due = await knowledge_service.candidates(user_id)
         queue = [('question', candidate, candidate.question_id)
-                 for candidate in due_candidates(candidates, self.date, plan.daily_limit, False)]
+                 for candidate in due_candidates(candidates, self.date, daily_limit, False)]
         queue.extend(('vocabulary', candidate, candidate.entry_id) for candidate in vocabulary_due)
         queue.extend(('knowledge', candidate, candidate.point_id) for candidate in knowledge_due)
         queue.sort(key=lambda item: (not item[1].pending, item[1].due_date, item[0],
                                     -getattr(item[1], 'error_count', 0), item[2]))
+        return queue[:daily_limit], pending, latest, sources, vocabulary_service, knowledge_service
+
+    async def fill_plan(self, plan):
+        user_id = plan.user_id
+        queue, pending, latest, sources, vocabulary_service, knowledge_service = await self.plan_candidates(
+            user_id, plan.daily_limit)
         scheduled_questions = {
             task.question_version_id for task in pending.values()
         } | {version.id for _, version in sources.values()}
-        for kind, candidate, _ in queue[:plan.daily_limit]:
+        for kind, candidate, _ in queue:
             if kind in ('vocabulary', 'knowledge'):
                 service = vocabulary_service if kind == 'vocabulary' else knowledge_service
                 task = await service.create_task(plan, candidate)

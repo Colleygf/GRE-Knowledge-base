@@ -7,8 +7,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.ai.deepseek import get_analysis_provider
+from app.core.errors import AppError
 from app.main import app
 from app.models.error_analysis import ErrorAnalysis
+from app.models.management import RuntimeQuotaReservation
 from test_ai_analysis import RecordingProvider
 from test_practice import command, practice
 
@@ -57,3 +59,17 @@ async def test_pg_ai_retry_and_manual_revision_are_serialized(practice):
     assert history['history'][-1]['status'] == 'pending'
     async with factory() as db:
         assert await db.scalar(select(func.count()).select_from(ErrorAnalysis).where(ErrorAnalysis.is_current)) == 1
+        reservation, = (await db.scalars(select(RuntimeQuotaReservation))).all()
+        assert reservation.call_metadata['status'] == 'succeeded'
+        assert reservation.call_metadata['stage'] == 'suggest'
+
+    provider.error = AppError('AI_TIMEOUT', 'controlled timeout', 504)
+    failed_attempt = (await client.post('/api/v1/attempts', headers=headers,
+                                        json=command(selected=[1]))).json()['data']
+    failed = await client.post(f"/api/v1/attempts/{failed_attempt['id']}/analyses/ai",
+                              headers=headers, json={'expected_current_id': None})
+    assert failed.status_code == 504
+    async with factory() as db:
+        rows = (await db.scalars(select(RuntimeQuotaReservation))).all()
+        failure, = [row.call_metadata for row in rows if row.call_metadata['status'] == 'failed']
+        assert failure['request_id'] == failed.headers['X-Request-ID'] and failure['error_code'] == 'AI_TIMEOUT'

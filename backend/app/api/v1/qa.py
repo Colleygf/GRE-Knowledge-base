@@ -17,7 +17,7 @@ router = APIRouter(tags=['knowledge QA'])
 @router.post('/qa')
 async def ask(command: QARequest, request: Request, user: UserProfile = Depends(get_current_user),
               db: AsyncSession = Depends(get_db), provider: QAProvider = Depends(get_qa_provider)):
-    return envelope(request, await QAService(db, provider).ask(user.id, command))
+    return envelope(request, await QAService(db, provider).ask(user.id, command, request.state.request_id))
 
 
 @router.get('/qa')

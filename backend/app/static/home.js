@@ -10,6 +10,8 @@ import { loadLearningSettings } from './learning-settings.js';
 import { loadLearningReports } from './learning-reports.js';
 import { mountDataManagement } from './data-management.js';
 import { mountLabels } from './document-labels.js';
+import { mountFeedback, loadFeedback } from './feedback.js';
+import { loadReviewReminder } from './review-reminder.js';
 
 const $ = id => document.getElementById(id);
 let selected = null;
@@ -48,7 +50,8 @@ function showView() {
   const names = { overview: '学习概览', knowledge: '我的知识库', practice: '专项练习',
     history: '作答记录', review: '今日复习', qa: '知识问答', vocabulary: '词汇学习',
     settings: '学习设置', reports: '学习报告' };
-  const view = Object.hasOwn(names, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  const [section, query = ''] = location.hash.slice(1).split('?');
+  const view = Object.hasOwn(names, section) ? section : 'overview';
   for (const name of Object.keys(names)) $(name + '-view').hidden = name !== view;
   $('breadcrumb').textContent = names[view];
   document.title = `${names[view]} · 知因 GRE 学习助手`;
@@ -58,13 +61,19 @@ function showView() {
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  enterPracticeView(view);
+  enterPracticeView(view, new URLSearchParams(query).get('attempt'));
   if (view === 'review') void loadReview();
-  if (view === 'overview') void loadStats();
+  if (view === 'overview') {
+    void loadStats();
+    void loadReviewReminder();
+  }
   if (view === 'qa') void enterQA();
   if (view === 'vocabulary') void enterVocabulary();
   if (view === 'knowledge') void enterKnowledgePoints();
-  if (view === 'settings') void loadLearningSettings();
+  if (view === 'settings') {
+    void loadLearningSettings();
+    void loadFeedback();
+  }
   if (view === 'reports') void loadLearningReports();
 }
 
@@ -262,6 +271,7 @@ document.addEventListener('learning-settings-saved', event => {
   $('greeting').textContent = `${user.display_name}，欢迎回来`;
   $('daily-limit').textContent = user.daily_limit;
   $('plan-status').textContent = user.paused ? '已暂停' : '未暂停';
+  if (user.paused) $('review-reminder').hidden = true;
 });
 window.addEventListener('pageshow', event => {
   // Re-check a page restored from the browser back/forward cache.
@@ -278,6 +288,7 @@ try {
     $('daily-limit').textContent = user.daily_limit;
     $('plan-status').textContent = user.paused ? '已暂停' : '未暂停';
     $('admin-link').hidden = !['admin', 'reviewer', 'editor'].includes(user.role);
+    mountFeedback();
     showView();
     $('loading').hidden = true;
     $('app').hidden = false;

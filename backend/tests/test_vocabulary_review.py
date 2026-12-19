@@ -9,6 +9,7 @@ from app.demo_vocabulary import vocabulary_id
 from app.main import app
 from app.models.document import DocumentVersion, SourceDocument
 from app.models.error_analysis import ErrorAnalysis, ErrorTag
+from app.models.practice import AttemptRecord
 from app.models.review import ReviewResult, ReviewTask
 from app.models.vocabulary import UserVocabulary, VocabularyEntry
 from app.services.practice_seed import seed_practice
@@ -163,6 +164,8 @@ async def test_mixed_quota_frozen_plan_and_fixed_version(vocabulary_review_case)
     async with factory() as db:
         analysis = await db.scalar(select(ErrorAnalysis))
         analysis.confirmed_at = clock[0] - timedelta(days=2)
+        saved_attempt = await db.get(AttemptRecord, UUID(attempt['id']))
+        saved_attempt.created_at = clock[0] - timedelta(days=2)
         await db.commit()
     await client.patch('/api/v1/profile', headers=headers, json={'daily_limit':2})
     plan = await generate(client, headers)

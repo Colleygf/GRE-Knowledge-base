@@ -1,7 +1,8 @@
 """Management mappings; existing audit table plus migration 004 delivery tables."""
 from datetime import date, datetime
 from uuid import UUID, uuid4
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, UniqueConstraint, CheckConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, JSON, String, UniqueConstraint, CheckConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.time import utcnow
 from app.db.base import Base
@@ -55,6 +56,8 @@ class RuntimeQuotaReservation(Base):
     feature: Mapped[str] = mapped_column(String(8))
     request_key: Mapped[str] = mapped_column(String(100))
     usage_date: Mapped[date] = mapped_column(Date)
+    call_metadata: Mapped[dict | None] = mapped_column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), 'postgresql'))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 class QuestionKnowledge(Base):

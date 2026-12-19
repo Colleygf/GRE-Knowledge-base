@@ -18,5 +18,5 @@ router = APIRouter(tags=['AI error analysis'])
 async def suggest(attempt_id: UUID, command: CandidateRequest, request: Request,
                   user: UserProfile = Depends(get_current_user), db: AsyncSession = Depends(get_db),
                   provider: AnalysisProvider = Depends(get_analysis_provider)):
-    data = await AIAnalysisService(db, provider).suggest(user.id, attempt_id, command)
+    data = await AIAnalysisService(db, provider).suggest(user.id, attempt_id, command, request.state.request_id)
     return envelope(request, data)

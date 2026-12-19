@@ -22,6 +22,7 @@
       <main>
         <div id="message" class="message" role="status" aria-live="polite" hidden></div>
         <section id="overview-view">
+          <p id="review-reminder" class="message" role="status" hidden><span></span> <a href="#review">查看今日复习</a></p>
           <div class="page-heading"><div><h1 id="greeting">欢迎回来</h1><p>把零散的笔记，整理成随时可以回到的依据。</p></div><span class="badge" id="today"></span></div>
           <div class="hero"><span class="eyebrow">A SMALL STEP EVERY DAY</span><h2>从一份资料开始，<br>建立自己的 GRE 知识库。</h2><p>导入你的学习笔记，检索相关原文，保留每一次修订。每一条知识，都有来处。</p><a class="button" href="#knowledge">进入我的知识库 →</a></div>
           <div class="metrics"><div class="metric"><small>当前已加载资料</small><strong id="document-count">—</strong><small>来自你的个人知识库</small></div><div class="metric"><small>每日任务上限</small><strong id="daily-limit">—</strong><small>来自你的学习档案</small></div><div class="metric"><small>学习计划状态</small><strong id="plan-status">—</strong><small>来自你的账户设置</small></div></div>
@@ -89,6 +90,30 @@
         <section id="settings-view" hidden>
           <div class="page-heading"><h1>学习设置</h1></div>
           <div id="learning-settings-content" class="panel" aria-live="polite"></div>
+          <section class="panel">
+            <h2>问题反馈</h2>
+            <form id="feedback-form">
+              <label for="feedback-content">反馈内容</label>
+              <textarea id="feedback-content" required maxlength="4000"></textarea>
+              <details id="feedback-share">
+                <summary>从我的资料选取一段文字（可选）</summary>
+                <button type="button" class="secondary" id="feedback-load-docs">加载资料</button>
+                <label for="feedback-documents">资料</label>
+                <select id="feedback-documents"><option value="">请选择资料</option></select>
+                <label for="feedback-chunks">片段</label>
+                <select id="feedback-chunks"><option value="">请选择片段</option></select>
+                <label for="feedback-source">在片段内选中文字</label>
+                <textarea id="feedback-source" readonly hidden></textarea>
+                <button type="button" class="secondary" id="feedback-pick" hidden>预览选中文字</button>
+                <blockquote id="feedback-preview" style="overflow-wrap:anywhere"></blockquote>
+                <label class="check-label"><input type="checkbox" id="feedback-consent">同意管理员查看预览中的文字</label>
+              </details>
+              <div class="actions"><button id="feedback-send">提交反馈</button></div>
+            </form>
+            <p id="feedback-status" role="status"></p>
+            <h3>我的反馈</h3>
+            <div id="feedback-history"></div>
+          </section>
           <div id="data-management-container" class="panel"></div>
         </section>
         <section id="reports-view" hidden>

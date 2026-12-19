@@ -22,6 +22,7 @@ MIGRATIONS = [
  '002_review_allocations.sql', '003_document_parse_jobs.sql', '004_management_delivery.sql',
  '005_data_governance.sql', '006_learning_preferences.sql', '007_review_policy_snapshot.sql',
  '008_question_difficulty.sql', '009_document_labels.sql', '010_qa_source_metadata.sql',
+ '011_model_call_metadata.sql', '012_review_reminder.sql',
 ]
 ORIGINAL = set('user_profile auth_session source_document document_version knowledge_chunk knowledge_point vocabulary_entry vocabulary_relation user_vocabulary question question_version question_knowledge attempt_record question_bookmark error_tag error_analysis analysis_label error_knowledge review_plan review_task review_result qa_record qa_scope qa_citation config_version feedback_ticket data_job deletion_ledger audit_event'.split())
 
@@ -92,6 +93,12 @@ def installation(inspector):
       [table_marker('document_labels',['document_id','labels'],uuid_columns=['document_id'],json_columns=['labels'])],
       [*[name in columns('qa_scope') for name in ('source_title', 'source_ref')],
        'disposition_reason' in columns('error_analysis'), 'metadata_history' in columns('source_document')],
+      ['runtime_quota_reservation' in tables and 'call_metadata' in columns('runtime_quota_reservation'),
+       'runtime_quota_reservation' in tables and constraint(
+           'runtime_quota_reservation', 'runtime_quota_call_metadata_object')],
+      ['review_reminder' in tables and {'user_id','business_date','created_at'} <= set(columns('review_reminder')),
+       'review_reminder' in tables and inspector.get_pk_constraint('review_reminder', schema=schema)
+           ['constrained_columns'] == ['user_id','business_date']],
     ]
     status = []
     gap = False

@@ -8,9 +8,10 @@ from app.db.session import engine
 
 REQUIRED = {
     'review_allocation': {'user_id','plan_id','task_id'},
+    'review_reminder': {'user_id','business_date','created_at'},
     'document_parse_job': {'version_id','attempts','lease_token','lease_until'},
     'content_workflow': {'target_id','state','revision','author_id','reviewer_id'},
-    'runtime_quota_reservation': {'user_id','feature','request_key','usage_date'},
+    'runtime_quota_reservation': {'user_id','feature','request_key','usage_date','call_metadata'},
     'config_version': {'config_key','settings','actor_id'},
     'data_job': {'user_id','kind','status','expires_at'},
     'deletion_ledger': {'subject_hash','scope_ref','purge_deadline','purged_at'},
@@ -43,8 +44,8 @@ async def check(database_engine=None):
         if database_engine is None:
             await engine.dispose()
     if missing:
-        raise SystemExit('Database upgrade required (002..010): ' + ', '.join(missing) + '. Apply incremental migrations after backup; do not rerun 01_schema.sql.')
-    print('Schema preflight passed: migrations 002..010 required tables/columns present (read only).')
+        raise SystemExit('Database upgrade required (002..012): ' + ', '.join(missing) + '. Apply incremental migrations after backup; do not rerun 01_schema.sql.')
+    print('Schema preflight passed: migrations 002..012 required tables/columns present (read only).')
 
 if __name__ == '__main__':
     asyncio.run(check())

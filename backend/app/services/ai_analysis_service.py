@@ -1,5 +1,4 @@
 import json
-from uuid import uuid4
 
 from pydantic import ValidationError
 from sqlalchemy import select, union
@@ -13,6 +12,7 @@ from app.schemas.ai_analysis import CandidateOutput
 from app.services.error_analysis_service import ErrorAnalysisService
 from app.services.practice_service import PracticeService
 from app.services.runtime_policy_service import RuntimePolicyService
+from app.services.model_call_service import ModelCallService
 from app.repositories.user_lock import lock_active_user
 from app.repositories.knowledge_repo import KnowledgeRepository
 
@@ -23,7 +23,7 @@ class AIAnalysisService:
         self.provider = provider
         self.analyses = ErrorAnalysisService(db)
 
-    async def suggest(self, user_id, attempt_id, command):
+    async def suggest(self, user_id, attempt_id, command, request_id):
         await lock_active_user(self.db, user_id)
         # PostgreSQL serializes requests for this attempt, including paid model calls.
         # The provider enforces a total deadline, so the row lock is bounded.
@@ -67,9 +67,16 @@ class AIAnalysisService:
         }
         if len(json.dumps(context, ensure_ascii=False)) > 32_000:
             raise AppError('VALIDATION_ERROR', '本题资料过长，请使用手动错因确认', 422)
-        await RuntimePolicyService(self.db).reserve(user_id, 'ai', str(uuid4()))
         await RuntimePolicyService(self.db).apply_provider(self.provider)
-        reply = await self.provider.analyze(context)
+        calls = ModelCallService(self.db, request_id, 'ai')
+        reservation = await calls.reserve(user_id, 'suggest', self.provider)
+        try:
+            reply = await calls.invoke(reservation, lambda: self.provider.analyze(context))
+        except AppError:
+            # Only the SQLite path needs the enclosing transaction for call metadata.
+            if self.db.bind.dialect.name != 'postgresql':
+                await self.db.commit()
+            raise
         try:
             candidate = CandidateOutput.model_validate_json(reply.content)
             if not set(candidate.codes) <= allowed:
@@ -87,6 +94,8 @@ class AIAnalysisService:
                                 locator=chunk.locator)
                 evidence.append(item)
         except (ValidationError, ValueError):
+            if self.db.bind.dialect.name != 'postgresql':
+                await self.db.commit()
             raise AppError('AI_INVALID_RESPONSE', 'AI建议的标签或原文依据未通过校验，请重试或手动确认', 502) from None
         # Ensure a concurrently disabled label cannot enter a new candidate.
         still_active = set(await self.db.scalars(select(ErrorTag.code).where(

@@ -1,6 +1,7 @@
 import {api,jsonOptions,requireUser} from './auth.js';
+import {renderFeedbackRows} from './feedback.js';
 const $=id=>document.getElementById(id);
-let identity=null,pages={content:1,users:1,audit:1};
+let identity=null,pages={content:1,users:1,audit:1,feedback:1};
 const names={draft:'草稿',submitted:'待审核',approved:'已批准',published:'已发布',rejected:'已退回',withdrawn:'已下架',legacy:'已有内容（无管理审核记录）'};
 function el(tag,text='',cls=''){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;}
 function msg(text,error=false){$('message').textContent=text;$('message').classList.toggle('error',error);}
@@ -37,10 +38,15 @@ async function loadDictionary(){const [knowledge,tags]=await Promise.all([api('/
 $('knowledge-form').onsubmit=e=>{e.preventDefault();run(async()=>{await api('/admin/knowledge',jsonOptions('POST',{chunk_id:$('knowledge-chunk').value.trim(),name:$('knowledge-name').value,description:$('knowledge-description').value}));await loadDictionary();msg('公共知识点已创建。');});};
 $('tag-form').onsubmit=e=>{e.preventDefault();run(async()=>{await api('/admin/tags',jsonOptions('POST',{code:$('tag-code').value,name:$('tag-name').value}));await loadDictionary();msg('标签已创建。');});};
 async function loadAudit(){const rows=await api(`/admin/audit?page=${pages.audit}&size=20`);$('audit-list').replaceChildren();$('audit-page').textContent=`第 ${pages.audit} 页`;if(!rows.length)$('audit-list').append(el('p','暂无操作审计。'));for(const r of rows){const c=el('article','','card');c.append(el('strong',`${r.event_type} · ${r.result}`),el('pre',pretty(r)));$('audit-list').append(c);}}
-const loaders={content:loadContent,users:loadUsers,policies:loadPolicies,audit:loadAudit,dictionary:loadDictionary};
+async function loadFeedbackInbox(){
+ const rows=await api('/admin/feedback?page='+pages.feedback+'&size=20');
+ renderFeedbackRows($('admin-feedback-list'),rows);
+ $('feedback-page').textContent='第 '+pages.feedback+' 页';
+}
+const loaders={content:loadContent,users:loadUsers,policies:loadPolicies,audit:loadAudit,dictionary:loadDictionary,feedback:loadFeedbackInbox};
 for(const b of document.querySelectorAll('[data-panel]'))b.onclick=()=>run(async()=>{panel(b.dataset.panel);await loaders[b.dataset.panel]?.();});
 $('load-content').onclick=()=>run(()=>{pages.content=1;return loadContent();});$('load-users').onclick=()=>run(loadUsers);$('load-audit').onclick=()=>run(loadAudit);
-for(const type of ['content','users','audit'])for(const direction of ['previous','next'])$(`${direction}-${type}`).onclick=()=>run(async()=>{pages[type]=Math.max(1,pages[type]+(direction==='next'?1:-1));await loaders[type]();});
+for(const type of ['content','users','audit','feedback'])for(const direction of ['previous','next'])$(`${direction}-${type}`).onclick=()=>run(async()=>{pages[type]=Math.max(1,pages[type]+(direction==='next'?1:-1));await loaders[type]();});
 $('kind').onchange=()=>run(()=>{pages.content=1;return loadContent();});$('state').onchange=()=>run(()=>{pages.content=1;return loadContent();});
 run(async()=>{if(!await requireUser())return;identity=await api('/admin/me');$('identity').textContent=`${identity.display_name} · ${identity.role}`;document.querySelectorAll('[data-admin]').forEach(x=>x.hidden=identity.role!=='admin');$('workspace').hidden=false;await loadContent();}).catch(e=>msg(e.message,true));
 $('test-model').onclick=()=>run(async()=>{const r=await api('/admin/model/test',jsonOptions('POST',{}));msg(r.status==='available'?`模型可用，耗时 ${r.latency_ms} ms`:`模型降级：${r.message}`,r.status!=='available');});

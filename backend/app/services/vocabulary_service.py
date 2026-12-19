@@ -1,9 +1,11 @@
-from sqlalchemy import or_, select
+import re
+
+from sqlalchemy import Text, cast, or_, select
 
 from app.core.errors import AppError
 from app.core.time import utcnow
 from app.models.document import DocumentVersion
-from app.models.user import UserProfile
+from app.models.practice import AttemptRecord, Question, QuestionVersion
 from app.repositories.user_lock import lock_active_user
 from app.models.vocabulary import UserVocabulary, VocabularyEntry, VocabularyRelation
 from app.repositories.vocabulary_repo import VocabularyRepository
@@ -74,7 +76,37 @@ class VocabularyService:
             if target in available and key not in seen:
                 result['relations'].append(dict(type=link.relation_type, entry=available[target]))
                 seen.add(key)
+        pairs = [item['entry']['lemma'] for item in result['relations'] if item['type'] == 'confusable']
+        result['related_attempts'] = await self.related_attempts(user_id, [entry.lemma, *pairs]) if pairs else []
         return result
+
+    async def related_attempts(self, user_id, lemmas):
+        lemmas = list(dict.fromkeys(word.casefold() for word in lemmas))
+        pattern = re.compile(r'(?<![A-Za-z0-9_])(?:' + '|'.join(map(re.escape, lemmas)) +
+                             r')(?![A-Za-z0-9_])', re.IGNORECASE | re.ASCII)
+        fields = (AttemptRecord.reasoning, QuestionVersion.stem, cast(QuestionVersion.options, Text))
+        query = select(AttemptRecord.id, AttemptRecord.reasoning, AttemptRecord.selected_answers,
+                       QuestionVersion.stem, QuestionVersion.options, QuestionVersion.type, Question.title).join(
+            QuestionVersion, QuestionVersion.id == AttemptRecord.question_version_id).join(
+            Question, Question.id == QuestionVersion.question_id).where(
+            AttemptRecord.user_id == user_id, AttemptRecord.is_correct.is_(False),
+            or_(*(field.icontains(word, autoescape=True) for word in lemmas for field in fields))
+        ).order_by(AttemptRecord.created_at.desc(), AttemptRecord.id)
+        matches = []
+        rows = await self.db.stream(query)
+        try:
+            async for attempt_id, reasoning, answers, stem, options, kind, title in rows:
+                groups = [options[0]] * len(answers) if kind == 'SE' else options
+                selected = [group[index] for group, index in zip(groups, answers)
+                            if type(index) is int and 0 <= index < len(group)]
+                words = sorted({word.lower() for word in pattern.findall(' '.join([stem, reasoning or '', *selected]))})
+                if words:
+                    matches.append({'id':attempt_id, 'title':title, 'matched_terms':words})
+                    if len(matches) == 5:
+                        break
+        finally:
+            await rows.close()
+        return matches
 
     async def patch(self, user_id, entry_id, cmd):
         # Serialize all writes for this user, including first insert; avoid a racy read-then-insert.

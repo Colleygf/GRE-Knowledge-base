@@ -27,17 +27,17 @@ class RuntimePolicyService:
             values={key:await self.get(key) for key in ('deepseek_model','deepseek_timeout_seconds','deepseek_max_tokens')}
             client.settings=client.settings.model_copy(update=values)
         return provider
-    async def reserve(self,user_id,feature,request_key):
+    async def reserve(self,user_id,feature,request_key,call_metadata=None):
         if feature not in ('ai','qa') or not request_key or len(request_key)>100:raise AppError('INVALID_QUOTA_REQUEST','配额请求无效',422)
         # Dedicated PG transaction: even provider failures/outer rollback consume one
         # conservative paid attempt. Plain user reads never wait for caller's row lock.
         if self.db.bind.dialect.name=='postgresql':
             async with AsyncSession(self.db.bind,expire_on_commit=False) as ledger:
-                row=await RuntimePolicyService(ledger)._reserve(user_id,feature,request_key)
+                row=await RuntimePolicyService(ledger)._reserve(user_id,feature,request_key,call_metadata)
                 await ledger.commit()
                 return row
-        return await self._reserve(user_id,feature,request_key)
-    async def _reserve(self,user_id,feature,request_key):
+        return await self._reserve(user_id,feature,request_key,call_metadata)
+    async def _reserve(self,user_id,feature,request_key,call_metadata):
         if self.db.bind.dialect.name=='postgresql':await self.db.execute(text('SELECT pg_advisory_xact_lock(741205)'))
         user=await self.db.scalar(select(UserProfile).where(UserProfile.id==user_id))
         if not user or user.status!='active':raise AppError('FORBIDDEN','账户不可用',403)
@@ -50,6 +50,7 @@ class RuntimePolicyService:
         if total>=await self.get(feature+'_global_daily_limit'):raise AppError('MODEL_GLOBAL_QUOTA_EXCEEDED','今日系统模型预算已用尽，请使用人工流程',429)
         count=await self.db.scalar(day.where(RuntimeQuotaReservation.user_id==user_id))
         if count>=await self.get(feature+'_daily_limit'):raise AppError('MODEL_QUOTA_EXCEEDED','今日模型调用额度已用尽，请使用人工流程或明日再试',429)
-        row=RuntimeQuotaReservation(user_id=user_id,feature=feature,request_key=request_key,usage_date=today)
+        row=RuntimeQuotaReservation(user_id=user_id,feature=feature,request_key=request_key,usage_date=today,
+                                    call_metadata=call_metadata)
         self.db.add(row);await self.db.flush();return row
 

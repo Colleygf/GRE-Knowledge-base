@@ -13,8 +13,9 @@ from app.models.qa import QACitation, QARecord, QAScope
 from app.models.user import UserProfile
 from app.repositories.user_lock import lock_active_user
 from app.repositories.qa_repo import QARepository
-from app.schemas.qa import QAOutput
+from app.schemas.qa import EnglishQuery, QAOutput
 from app.services.runtime_policy_service import RuntimePolicyService
+from app.services.model_call_service import ModelCallService
 
 INSUFFICIENT = '所选资料中暂无足够依据回答这个问题，请补充资料或使用资料中的具体术语提问。'
 
@@ -130,7 +131,28 @@ class QAService:
             answer.append(claim.text+' '+''.join(f'[{number}]' for number in dict.fromkeys(ordinals)))
         return '\n\n'.join(answer), citations
 
-    async def ask(self, user_id, command):
+    async def expanded_chunks(self, calls, user_id, version_ids, command, timeout):
+        reservation = await calls.reserve(user_id, 'expand_query', self.provider)
+
+        async def expand():
+            try:
+                async with asyncio.timeout(timeout):
+                    return await self.provider.expand_query(command.question)
+            except TimeoutError:
+                raise AppError('AI_TIMEOUT', '问答检索词扩展超时', 504) from None
+
+        reply = await calls.invoke(reservation, expand)
+        query = EnglishQuery.model_validate_json(reply.content).query
+        terms = re.findall(r'[A-Za-z][A-Za-z0-9_-]{1,39}', query)
+        if not terms:
+            raise ValueError('no English search terms')
+        # The provider can only suggest search terms. Re-resolve the original authorized scope.
+        owned, versions = await self.repo.selected_versions(user_id, command.document_ids)
+        if len(owned) != len(command.document_ids) or {version.id for version, _ in versions} != set(version_ids):
+            return []
+        return await self.repo.retrieve(version_ids, ' '.join(terms))
+
+    async def ask(self, user_id, command, http_request_id):
         started = time.monotonic()
         # User-scoped DB serialization prevents concurrent retries from duplicating paid calls.
         await lock_active_user(self.db, user_id)
@@ -153,17 +175,52 @@ class QAService:
         self.db.add_all([QAScope(user_id=user_id, qa_id=record.id, document_version_id=version.id,
                                 source_title=doc.title, source_ref=doc.source_ref)
                          for version, doc in versions])
-        chunks = await self.repo.retrieve([version.id for version, _ in versions], command.question)
+        version_ids = [version.id for version, _ in versions]
+        chunks = await self.repo.retrieve(version_ids, command.question)
+        calls = ModelCallService(self.db, http_request_id, 'qa')
+        expansion_error = None
+        deadline = None
+        if (not chunks and getattr(self.provider, 'can_expand_query', False)
+                and re.search(r'[\u4e00-\u9fff]', command.question)
+                and await self.repo.has_english_text(version_ids)):
+            await RuntimePolicyService(self.db).apply_provider(self.provider)
+            settings = self.provider.client.settings
+            deadline = time.monotonic() + settings.deepseek_timeout_seconds
+            try:
+                chunks = await self.expanded_chunks(calls, user_id, version_ids, command,
+                                                    min(5, settings.deepseek_timeout_seconds / 2))
+            except (ValidationError, ValueError):
+                expansion_error = '问答检索词未通过校验，请稍后重试。'
+            except AppError as error:
+                if error.status_code == 429 or error.code == 'MODEL_DISABLED':
+                    raise
+                expansion_error = '问答检索暂不可用，请稍后重试。'
         sources = {f'S{index}': chunk for index, chunk in enumerate(chunks, 1)}
         citations = []
         if not chunks:
-            record.status, record.answer = 'insufficient', INSUFFICIENT
+            record.status = 'failed' if expansion_error else 'insufficient'
+            record.answer = expansion_error or INSUFFICIENT
         else:
-            await RuntimePolicyService(self.db).reserve(user_id, 'qa', str(uuid4()))
-            await RuntimePolicyService(self.db).apply_provider(self.provider)
+            if deadline is None:
+                await RuntimePolicyService(self.db).apply_provider(self.provider)
+            context = {'question': command.question, 'sources': [
+                {'id': name, 'text': chunk.content} for name, chunk in sources.items()]}
+
+            async def answer():
+                if deadline is None:
+                    return await self.provider.answer(context)
+                try:
+                    async with asyncio.timeout(max(0, deadline - time.monotonic())):
+                        return await self.provider.answer(context)
+                except TimeoutError:
+                    raise AppError('AI_TIMEOUT', 'AI回答超时，请稍后重新提问', 504) from None
+
+            if deadline is None:
+                reservation = await calls.reserve(user_id, 'answer', self.provider)
             try:
-                reply = await self.provider.answer({'question': command.question, 'sources': [
-                    {'id': name, 'text': chunk.content} for name, chunk in sources.items()]})
+                if deadline is not None:
+                    reservation = await calls.reserve(user_id, 'answer', self.provider)
+                reply = await calls.invoke(reservation, answer)
                 output = QAOutput.model_validate_json(reply.content)
                 answer, citations = self.grounded_answer(output, sources)
                 record.status = 'completed' if output.supported else 'insufficient'
